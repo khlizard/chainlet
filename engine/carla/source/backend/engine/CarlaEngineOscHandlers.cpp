@@ -24,6 +24,7 @@
 #include "CarlaMIDI.h"
 
 #include <cctype>
+#include <string>
 
 CARLA_BACKEND_START_NAMESPACE
 
@@ -228,12 +229,11 @@ int CarlaEngineOsc::handleMsgRegister(const bool isTCP,
         const size_t pathlen = std::strlen(path);
         CARLA_SAFE_ASSERT_RETURN(pathlen < 32, 0);
 
-        char targetPath[pathlen+12];
-        std::strcpy(targetPath, path);
-        std::strcat(targetPath, "/exit-error");
+        std::string targetPath(path);
+        targetPath += "/exit-error";
 
         lo_send_from(source, isTCP ? fServerTCP : fServerUDP, LO_TT_IMMEDIATE,
-                     targetPath, "s", "OSC already registered to another client");
+                     targetPath.c_str(), "s", "OSC already registered to another client");
 
         free(path);
     }

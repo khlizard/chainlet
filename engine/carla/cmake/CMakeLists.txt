@@ -721,6 +721,57 @@ target_sources(carla-zita-resampler
 )
 
 #######################################################################################################################
+# rtaudio + rtmidi (Windows only; mirrors source/Makefile.deps.mk RTAUDIO_FLAGS / RTMIDI_FLAGS)
+
+if(WIN32)
+  set(CARLA_USE_RTAUDIO TRUE)
+
+  add_library(carla-rtaudio STATIC)
+  add_library(carla::rtaudio ALIAS carla-rtaudio)
+
+  set_common_target_properties(carla-rtaudio)
+
+  target_compile_definitions(carla-rtaudio
+    PUBLIC
+      __WINDOWS_ASIO__
+      __WINDOWS_DS__
+      __WINDOWS_WASAPI__
+      __WINDOWS_MM__
+  )
+
+  target_compile_options(carla-rtaudio
+    PRIVATE
+      $<$<BOOL:${MSVC}>:/w>
+      $<$<NOT:$<BOOL:${MSVC}>>:-w>
+  )
+
+  target_include_directories(carla-rtaudio
+    PRIVATE
+      ../source
+      ../source/includes
+      ../source/modules/rtaudio/include
+  )
+
+  target_link_libraries(carla-rtaudio
+    PUBLIC
+      dsound
+      uuid
+      ksuser
+      winmm
+      ole32
+      ${CARLA_PTHREADS}
+  )
+
+  target_sources(carla-rtaudio
+    PRIVATE
+      ../source/modules/rtaudio/RtAudio.cpp
+      ../source/modules/rtmidi/RtMidi.cpp
+  )
+else()
+  set(CARLA_USE_RTAUDIO FALSE)
+endif()
+
+#######################################################################################################################
 # carla bridge-native
 
 add_executable(carla-bridge-native)
@@ -1261,6 +1312,7 @@ endif()
 target_compile_definitions(carla-standalone
   PRIVATE
     CARLA_LIB_EXT="${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    $<$<BOOL:${CARLA_USE_RTAUDIO}>:USING_RTAUDIO>
 )
 
 # FIXME
@@ -1293,6 +1345,7 @@ target_link_libraries(carla-standalone
     carla-water
     $<$<BOOL:${CARLA_ENABLE_JSFX}>:carla-ysfx>
     carla-zita-resampler
+    $<$<BOOL:${CARLA_USE_RTAUDIO}>:carla-rtaudio>
   PUBLIC
     PkgConfig::FLUIDSYNTH
     PkgConfig::LIBLO
@@ -1304,6 +1357,7 @@ target_link_libraries(carla-standalone
 
 target_sources(carla-standalone
   PRIVATE
+    $<$<BOOL:${CARLA_USE_RTAUDIO}>:../source/backend/engine/CarlaEngineRtAudio.cpp>
     ../source/backend/CarlaStandalone.cpp
     ../source/backend/CarlaStandaloneNSM.cpp
     ../source/backend/engine/CarlaEngine.cpp

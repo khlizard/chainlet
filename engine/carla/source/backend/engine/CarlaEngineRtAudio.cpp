@@ -34,6 +34,14 @@
 # pragma GCC diagnostic pop
 #endif
 
+// MSVC has no VLAs; use stack allocation (no heap allocation in the audio callback)
+#ifdef _MSC_VER
+# include <malloc.h>
+# define CARLA_STACK_ARRAY(Type, name, count) Type* name = static_cast<Type*>(_alloca(sizeof(Type) * ((count) > 0 ? (count) : 1)))
+#else
+# define CARLA_STACK_ARRAY(Type, name, count) Type name[(count) > 0 ? (count) : 1]
+#endif
+
 CARLA_BACKEND_START_NAMESPACE
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -630,13 +638,13 @@ protected:
         CARLA_SAFE_ASSERT_RETURN(outputBuffer != nullptr,);
 
         // set rtaudio buffers as non-interleaved
-        const float* inBuf[fAudioInCount];
-        /* */ float* outBuf[fAudioOutCount];
+        CARLA_STACK_ARRAY(const float*, inBuf, fAudioInCount);
+        CARLA_STACK_ARRAY(float*, outBuf, fAudioOutCount);
 
         if (fAudioInterleaved)
         {
             // FIXME - this looks completely wrong!
-            float* inBuf2[fAudioInCount];
+            CARLA_STACK_ARRAY(float*, inBuf2, fAudioInCount);
 
             for (uint i=0, count=fAudioInCount; i<count; ++i)
             {

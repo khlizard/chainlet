@@ -1,0 +1,16 @@
+<Project>
+  <!-- dotnet の bin/obj をすべて build/dotnet 配下にまとめる（build/ は Dropbox 同期対象外） -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)build\dotnet</ArtifactsPath>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- エンジン DLL の置き場所（scripts/build.ps1 が作る） -->
+    <CarlaEngineBinDir>$(MSBuildThisFileDirectory)build\engine-bin\Release\</CarlaEngineBinDir>
+  </PropertyGroup>
+</Project>

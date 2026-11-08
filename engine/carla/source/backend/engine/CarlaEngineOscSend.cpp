@@ -23,6 +23,8 @@
 #include "CarlaEngine.hpp"
 #include "CarlaPlugin.hpp"
 
+#include <string>
+
 CARLA_BACKEND_START_NAMESPACE
 
 static const char* const kNullString = "";
@@ -39,10 +41,9 @@ void CarlaEngineOsc::sendCallback(const EngineCallbackOpcode action, const uint 
                 action, EngineCallbackOpcode2Str(action), pluginId, value1, value2, value3,
                  static_cast<double>(valuef), valueStr);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+4];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/cb");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiiifs",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/cb";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiiifs",
                 action, pluginId, value1, value2, value3, static_cast<double>(valuef),
                 valueStr != nullptr ? valueStr : kNullString);
 }
@@ -80,10 +81,9 @@ void CarlaEngineOsc::sendPluginInfo(const CarlaPluginPtr& plugin) const noexcept
     if (iconName == nullptr)
         iconName = kNullString;
 
-    char targetPath[std::strlen(fControlDataTCP.path)+6];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/info");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiihiisssssss",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/info";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiihiisssssss",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(plugin->getType()),
                 static_cast<int32_t>(plugin->getCategory()),
@@ -110,10 +110,9 @@ void CarlaEngineOsc::sendPluginPortCount(const CarlaPluginPtr& plugin) const noe
     if (paramOuts > 49)
         paramOuts = 49;
 
-    char targetPath[std::strlen(fControlDataTCP.path)+7];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/ports");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiiiiii",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/ports";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiiiiii",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(plugin->getAudioInCount()),
                 static_cast<int32_t>(plugin->getAudioOutCount()),
@@ -152,11 +151,9 @@ void CarlaEngineOsc::sendPluginParameterInfo(const CarlaPluginPtr& plugin, const
     const int32_t pluginId = static_cast<int32_t>(plugin->getId());
     const int32_t paramId  = static_cast<int32_t>(index);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+13];
-
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/paramInfo");
-    try_lo_send(fControlDataTCP.target, targetPath, "iissss",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/paramInfo";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iissss",
                 pluginId, 
                 paramId,
                 bufName, 
@@ -164,9 +161,9 @@ void CarlaEngineOsc::sendPluginParameterInfo(const CarlaPluginPtr& plugin, const
                 bufComment, 
                 bufGroupName);
 
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/paramData");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiiiifff",
+    targetPath = fControlDataTCP.path;
+    targetPath += "/paramData";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiiiifff",
                 pluginId, 
                 paramId,
                 static_cast<int32_t>(paramData.type), 
@@ -177,9 +174,9 @@ void CarlaEngineOsc::sendPluginParameterInfo(const CarlaPluginPtr& plugin, const
                 static_cast<double>(paramData.mappedMaximum),
                 static_cast<double>(plugin->getParameterValue(index)));
 
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/paramRanges");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiffffff",
+    targetPath = fControlDataTCP.path;
+    targetPath += "/paramRanges";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiffffff",
                 pluginId, 
                 paramId,
                 static_cast<double>(paramRanges.def),
@@ -197,10 +194,9 @@ void CarlaEngineOsc::sendPluginDataCount(const CarlaPluginPtr& plugin) const noe
     CARLA_SAFE_ASSERT_RETURN(plugin != nullptr,);
     carla_stdout("CarlaEngineOsc::sendPluginDataCount(%p)", plugin.get());
 
-    char targetPath[std::strlen(fControlDataTCP.path)+7];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/count");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiiii",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/count";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiiii",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(plugin->getProgramCount()),
                 static_cast<int32_t>(plugin->getMidiProgramCount()),
@@ -216,10 +212,9 @@ void CarlaEngineOsc::sendPluginProgramCount(const CarlaPluginPtr& plugin) const 
     CARLA_SAFE_ASSERT_RETURN(plugin != nullptr,);
     carla_stdout("CarlaEngineOsc::sendPluginDataCount(%p)", plugin.get());
 
-    char targetPath[std::strlen(fControlDataTCP.path)+8];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/pcount");
-    try_lo_send(fControlDataTCP.target, targetPath, "iii",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/pcount";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iii",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(plugin->getProgramCount()),
                 static_cast<int32_t>(plugin->getMidiProgramCount()));
@@ -236,10 +231,9 @@ void CarlaEngineOsc::sendPluginProgram(const CarlaPluginPtr& plugin, const uint3
     if (! plugin->getProgramName(index, strBuf))
         strBuf[0] = '\0';
 
-    char targetPath[std::strlen(fControlDataTCP.path)+6];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/prog");
-    try_lo_send(fControlDataTCP.target, targetPath, "iis",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/prog";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iis",
                 static_cast<int32_t>(plugin->getId()), static_cast<int32_t>(index), strBuf);
 }
 
@@ -252,10 +246,9 @@ void CarlaEngineOsc::sendPluginMidiProgram(const CarlaPluginPtr& plugin, const u
     const MidiProgramData& mpdata(plugin->getMidiProgramData(index));
     CARLA_SAFE_ASSERT_RETURN(mpdata.name != nullptr,);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+7];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/mprog");
-    try_lo_send(fControlDataTCP.target, targetPath, "iiiis",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/mprog";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iiiis",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(index),
                 static_cast<int32_t>(mpdata.bank), static_cast<int32_t>(mpdata.program), mpdata.name);
@@ -270,10 +263,9 @@ void CarlaEngineOsc::sendPluginCustomData(const CarlaPluginPtr& plugin, const ui
     const CustomData& cdata(plugin->getCustomData(index));
     CARLA_SAFE_ASSERT_RETURN(cdata.isValid(),);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+7];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/cdata");
-    try_lo_send(fControlDataTCP.target, targetPath, "iisss",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/cdata";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "iisss",
                 static_cast<int32_t>(plugin->getId()),
                 static_cast<int32_t>(index),
                 cdata.type, cdata.key, cdata.value);
@@ -295,10 +287,9 @@ void CarlaEngineOsc::sendPluginInternalParameterValues(const CarlaPluginPtr& plu
     for (int32_t i = 0; i < 7; ++i)
         iparams[i] = plugin->getInternalParameterValue(PARAMETER_ACTIVE - i);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+9];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/iparams");
-    try_lo_send(fControlDataTCP.target, targetPath, "ifffffff",
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/iparams";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "ifffffff",
                 static_cast<int32_t>(plugin->getId()),
                 iparams[0], // PARAMETER_ACTIVE
                 iparams[1], // PARAMETER_DRYWET
@@ -317,10 +308,9 @@ void CarlaEngineOsc::sendPing() const noexcept
     CARLA_SAFE_ASSERT_RETURN(fControlDataTCP.path != nullptr && fControlDataTCP.path[0] != '\0',);
     CARLA_SAFE_ASSERT_RETURN(fControlDataTCP.target != nullptr,);
 
-    char targetPath[std::strlen(fControlDataTCP.path)+6];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/ping");
-    try_lo_send(fControlDataTCP.target, targetPath, "");
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/ping";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "");
 }
 
 void CarlaEngineOsc::sendResponse(const int messageId, const char* const error) const noexcept
@@ -329,10 +319,9 @@ void CarlaEngineOsc::sendResponse(const int messageId, const char* const error) 
     CARLA_SAFE_ASSERT_RETURN(fControlDataTCP.target != nullptr,);
     carla_debug("CarlaEngineOsc::sendResponse()");
 
-    char targetPath[std::strlen(fControlDataTCP.path)+6];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/resp");
-    try_lo_send(fControlDataTCP.target, targetPath, "is", messageId, error);
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/resp";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "is", messageId, error);
 }
 
 void CarlaEngineOsc::sendExit() const noexcept
@@ -341,10 +330,9 @@ void CarlaEngineOsc::sendExit() const noexcept
     CARLA_SAFE_ASSERT_RETURN(fControlDataTCP.target != nullptr,);
     carla_debug("CarlaEngineOsc::sendExit()");
 
-    char targetPath[std::strlen(fControlDataTCP.path)+6];
-    std::strcpy(targetPath, fControlDataTCP.path);
-    std::strcat(targetPath, "/exit");
-    try_lo_send(fControlDataTCP.target, targetPath, "");
+    std::string targetPath(fControlDataTCP.path);
+    targetPath += "/exit";
+    try_lo_send(fControlDataTCP.target, targetPath.c_str(), "");
 }
 
 // -----------------------------------------------------------------------
@@ -356,10 +344,9 @@ void CarlaEngineOsc::sendRuntimeInfo() const noexcept
 
     const EngineTimeInfo timeInfo(fEngine->getTimeInfo());
 
-    char targetPath[std::strlen(fControlDataUDP.path)+9];
-    std::strcpy(targetPath, fControlDataUDP.path);
-    std::strcat(targetPath, "/runtime");
-    try_lo_send(fControlDataUDP.target, targetPath, "fiihiiif",
+    std::string targetPath(fControlDataUDP.path);
+    targetPath += "/runtime";
+    try_lo_send(fControlDataUDP.target, targetPath.c_str(), "fiihiiif",
                 static_cast<double>(fEngine->getDSPLoad()),
                 static_cast<int32_t>(fEngine->getTotalXruns()),
                 timeInfo.playing ? 1 : 0,
@@ -375,10 +362,9 @@ void CarlaEngineOsc::sendParameterValue(const uint pluginId, const uint32_t inde
     CARLA_SAFE_ASSERT_RETURN(fControlDataUDP.path != nullptr && fControlDataUDP.path[0] != '\0',);
     CARLA_SAFE_ASSERT_RETURN(fControlDataUDP.target != nullptr,);
 
-    char targetPath[std::strlen(fControlDataUDP.path)+7];
-    std::strcpy(targetPath, fControlDataUDP.path);
-    std::strcat(targetPath, "/param");
-    try_lo_send(fControlDataUDP.target, targetPath, "iif",
+    std::string targetPath(fControlDataUDP.path);
+    targetPath += "/param";
+    try_lo_send(fControlDataUDP.target, targetPath.c_str(), "iif",
                 static_cast<int32_t>(pluginId),
                 index,
                 static_cast<double>(value));
@@ -389,10 +375,9 @@ void CarlaEngineOsc::sendPeaks(const uint pluginId, const float peaks[4]) const 
     CARLA_SAFE_ASSERT_RETURN(fControlDataUDP.path != nullptr && fControlDataUDP.path[0] != '\0',);
     CARLA_SAFE_ASSERT_RETURN(fControlDataUDP.target != nullptr,);
 
-    char targetPath[std::strlen(fControlDataUDP.path)+7];
-    std::strcpy(targetPath, fControlDataUDP.path);
-    std::strcat(targetPath, "/peaks");
-    try_lo_send(fControlDataUDP.target, targetPath, "iffff", static_cast<int32_t>(pluginId),
+    std::string targetPath(fControlDataUDP.path);
+    targetPath += "/peaks";
+    try_lo_send(fControlDataUDP.target, targetPath.c_str(), "iffff", static_cast<int32_t>(pluginId),
                 static_cast<double>(peaks[0]),
                 static_cast<double>(peaks[1]),
                 static_cast<double>(peaks[2]),
