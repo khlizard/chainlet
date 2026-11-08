@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carla Host Controller</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <h1 class="app-name">Carla Host Controller</h1>
+    <div class="engine-status" id="engine-status"></div>
+    <button type="button" class="btn" id="osc-status"></button>
+    <span class="project-name" id="project-name"></span>
+    <div class="topbar-actions" id="topbar-actions"></div>
+  </header>
+
+  <div class="error-bar" id="error-bar" role="alert" hidden>
+    <strong class="error-label">エラー</strong>
+    <span class="error-text" id="error-text"></span>
+    <button type="button" class="btn" id="error-close">閉じる</button>
+  </div>
+
+  <main class="layout">
+    <section class="pane rack-pane" aria-labelledby="rack-h">
+      <h2 class="pane-title" id="rack-h">プラグインラック</h2>
+      <div id="rack"></div>
+    </section>
+    <section class="pane detail-pane" id="detail" aria-label="選択中のプラグイン"></section>
+  </main>
+
+  <dialog id="add-dialog" aria-labelledby="add-h">
+    <div class="dialog-head">
+      <h2 id="add-h">プラグインを追加</h2>
+      <button type="button" class="btn btn-icon" id="add-close" aria-label="閉じる"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="add-search">名前で絞り込み</label>
+        <input type="search" id="add-search" autocomplete="off">
+      </div>
+      <div class="add-actions">
+        <button type="button" class="btn" id="add-from-dialog">ファイルを選択…</button>
+      </div>
+      <div id="add-list" class="add-list" aria-live="polite"></div>
+      <section class="folders" aria-labelledby="folders-h">
+        <h3 id="folders-h">フォルダ設定</h3>
+        <ul id="folder-list" class="folder-list"></ul>
+        <button type="button" class="btn" id="folder-add">フォルダを追加…</button>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="audio-dialog" aria-labelledby="audio-h">
+    <form id="audio-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="audio-h">オーディオ設定</h2>
+        <button type="button" class="btn btn-icon" id="audio-close" aria-label="閉じる"></button>
+      </div>
+      <fieldset class="dialog-body" id="audio-fields">
+        <legend class="visually-hidden">オーディオ設定</legend>
+        <div class="field">
+          <label for="au-driver">ドライバ</label>
+          <select id="au-driver"></select>
+        </div>
+        <div class="field">
+          <label for="au-device">デバイス</label>
+          <select id="au-device"></select>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="au-rate">サンプルレート</label>
+            <select id="au-rate"></select>
+          </div>
+          <div class="field">
+            <label for="au-buffer">バッファサイズ</label>
+            <select id="au-buffer"></select>
+          </div>
+        </div>
+        <div class="field check-field">
+          <input type="checkbox" id="au-osc">
+          <label for="au-osc">OSC を有効にする</label>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="au-udp">UDP ポート（1024〜65535）</label>
+            <input type="number" id="au-udp" min="1024" max="65535" step="1" required>
+          </div>
+          <div class="field">
+            <label for="au-tcp">TCP ポート（1024〜65535）</label>
+            <input type="number" id="au-tcp" min="1024" max="65535" step="1" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="au-client">クライアント名（OSC アドレスの先頭）</label>
+          <input type="text" id="au-client" autocomplete="off" required>
+        </div>
+      </fieldset>
+      <div class="dialog-foot">
+        <p class="form-error" id="audio-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary" id="audio-apply">適用</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

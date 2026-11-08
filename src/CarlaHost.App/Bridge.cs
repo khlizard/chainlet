@@ -1,0 +1,122 @@
+using System.Text.Json;
+using CarlaHost.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace CarlaHost.App;
+
+/// <summary>BRIDGE.md の JSON プロトコルを EngineService に橋渡しする。</summary>
+public sealed class Bridge
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly EngineService _service;
+    private CoreWebView2? _core;
+
+    public Bridge(EngineService service, WebView2 view)
+    {
+        _service = service;
+        _service.EventRaised += OnEvent;
+    }
+
+    public void Attach(CoreWebView2 core)
+    {
+        _core = core;
+        core.WebMessageReceived += OnMessage;
+    }
+
+    public void Detach()
+    {
+        _service.EventRaised -= OnEvent;
+        if (_core is not null) _core.WebMessageReceived -= OnMessage;
+        _core = null;
+    }
+
+    private void Post(object message)
+    {
+        if (_core is null) return;
+        try { _core.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json)); }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private void OnEvent(string name, object? data)
+        => Post(new Dictionary<string, object?> { ["type"] = "event", ["name"] = name, ["data"] = data });
+
+    private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        JsonElement id = default;
+        bool hasId = false;
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return;
+            if (root.TryGetProperty("id", out var idEl)) { id = idEl.Clone(); hasId = true; }
+            string cmd = root.TryGetProperty("cmd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : "";
+            JsonElement args = root.TryGetProperty("args", out var a) ? a.Clone() : default;
+            object? result = await Dispatch(cmd, args);
+            if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = true, ["result"] = result });
+        }
+        catch (Exception ex)
+        {
+            if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = false, ["error"] = ex.Message });
+        }
+    }
+
+    private async Task<object?> Dispatch(string cmd, JsonElement a)
+    {
+        switch (cmd)
+        {
+            case "getState": return _service.GetState();
+            case "listDrivers": return _service.ListDrivers();
+            case "getDeviceInfo": return _service.GetDeviceInfo(Int(a, "driverIndex"), Str(a, "device"));
+            case "applyAudioSettings":
+                return _service.ApplyAudioSettings(new AppSettings
+                {
+                    Driver = Str(a, "driver"),
+                    Device = Str(a, "device"),
+                    SampleRate = NullableInt(a, "sampleRate"),
+                    BufferSize = NullableInt(a, "bufferSize"),
+                    OscEnabled = Bool(a, "oscEnabled"),
+                    OscTcpPort = Int(a, "oscTcpPort"),
+                    OscUdpPort = Int(a, "oscUdpPort"),
+                    ClientName = Str(a, "clientName"),
+                });
+            case "listPluginFiles": return await _service.ListPluginFilesAsync();
+            case "setPluginFolders":
+                return _service.SetPluginFolders(Prop(a, "folders").EnumerateArray().Select(x => x.GetString() ?? ""));
+            case "browseFolder": return _service.BrowseFolder();
+            case "addPlugin": return _service.AddPlugin(Str(a, "path"), Str(a, "type"));
+            case "addPluginFromDialog": return _service.AddPluginFromDialog();
+            case "removePlugin": return _service.RemovePlugin(Int(a, "pluginId"));
+            case "movePlugin": return _service.MovePlugin(Int(a, "pluginId"), Int(a, "toIndex"));
+            case "setParameter":
+                return new { text = _service.SetParameter(Int(a, "pluginId"), Int(a, "paramId"), Float(a, "value")) };
+            case "setActive": _service.SetActive(Int(a, "pluginId"), Bool(a, "active")); return null;
+            case "setVolume": _service.SetVolume(Int(a, "pluginId"), Float(a, "value")); return null;
+            case "setDryWet": _service.SetDryWet(Int(a, "pluginId"), Float(a, "value")); return null;
+            case "showPluginUi": _service.ShowPluginUi(Int(a, "pluginId"), Bool(a, "show")); return null;
+            case "saveProject": return _service.SaveProject(a.ValueKind == JsonValueKind.Object && Bool(a, "saveAs"));
+            case "openProject": return _service.OpenProject();
+            case "newProject": return _service.NewProject();
+            default: throw new InvalidOperationException("未知のコマンド: " + cmd);
+        }
+    }
+
+    private static JsonElement Prop(JsonElement a, string name)
+    {
+        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v))
+            throw new ArgumentException("引数がありません: " + name);
+        return v;
+    }
+
+    private static int Int(JsonElement a, string n) => (int)Math.Round(Prop(a, n).GetDouble());
+    private static float Float(JsonElement a, string n) => (float)Prop(a, n).GetDouble();
+    private static bool Bool(JsonElement a, string n) => Prop(a, n).GetBoolean();
+    private static string Str(JsonElement a, string n) => Prop(a, n).GetString() ?? "";
+
+    private static int? NullableInt(JsonElement a, string n)
+        => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number
+            ? (int)Math.Round(v.GetDouble()) : null;
+}

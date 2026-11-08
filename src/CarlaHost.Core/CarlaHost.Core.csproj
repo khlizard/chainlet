@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- WPF / ネイティブに依存しない純粋ロジック（設定の保存・読み込み、プラグインファイル走査） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CarlaHost.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

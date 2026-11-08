@@ -1,0 +1,73 @@
+using CarlaHost.Core;
+
+namespace CarlaHost.Tests;
+
+public class CoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "carlahost-test-" + Guid.NewGuid().ToString("N"));
+
+    public CoreTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Scanner_FindsBundlesFilesAndSkipsInsideBundles()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "a", "Bundle.vst3", "Contents", "x86_64-win"));
+        File.WriteAllText(Path.Combine(_dir, "a", "Bundle.vst3", "Contents", "x86_64-win", "Bundle.vst3"), "");
+        File.WriteAllText(Path.Combine(_dir, "Single.vst3"), "");
+        File.WriteAllText(Path.Combine(_dir, "a", "Synth.clap"), "");
+        File.WriteAllText(Path.Combine(_dir, "Old.dll"), "");
+        File.WriteAllText(Path.Combine(_dir, "readme.txt"), "");
+
+        var r = PluginFileScanner.Scan([_dir, Path.Combine(_dir, "missing")]);
+
+        Assert.Equal(4, r.Count);
+        Assert.Contains(r, p => p.Name == "Bundle" && p.Type == "VST3");
+        Assert.Contains(r, p => p.Name == "Single" && p.Type == "VST3");
+        Assert.Contains(r, p => p.Name == "Synth" && p.Type == "CLAP");
+        Assert.Contains(r, p => p.Name == "Old" && p.Type == "VST2");
+        Assert.All(r, p => Assert.Equal(_dir, p.Folder));
+    }
+
+    [Fact]
+    public void Scanner_StopsAtMaxDepth()
+    {
+        string deep = _dir;
+        for (int i = 0; i < PluginFileScanner.MaxDepth + 2; i++) deep = Path.Combine(deep, "d" + i);
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(deep, "Deep.clap"), "");
+        Assert.Empty(PluginFileScanner.Scan([_dir]));
+    }
+
+    [Fact]
+    public void Settings_RoundTrip()
+    {
+        string path = Path.Combine(_dir, "sub", "settings.json");
+        SettingsStore.Save(path, new AppSettings { Driver = "WASAPI", BufferSize = 256, LastProject = "x.carxp", PluginFolders = ["C:\\p"] });
+        var s = SettingsStore.Load(path);
+        Assert.Equal("WASAPI", s.Driver);
+        Assert.Equal(256, s.BufferSize);
+        Assert.Null(s.SampleRate);
+        Assert.Equal("x.carxp", s.LastProject);
+        Assert.Equal(["C:\\p"], s.PluginFolders);
+        Assert.Contains("\"oscTcpPort\"", File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("")]
+    [InlineData("null")]
+    public void Settings_CorruptOrMissing_GivesDefaults(string content)
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, content);
+        var s = SettingsStore.Load(path);
+        Assert.True(s.OscEnabled);
+        Assert.Equal(22752, s.OscTcpPort);
+        Assert.Equal("Carla", s.ClientName);
+
+        var missing = SettingsStore.Load(Path.Combine(_dir, "nope.json"));
+        Assert.Equal(22752, missing.OscUdpPort);
+    }
+}

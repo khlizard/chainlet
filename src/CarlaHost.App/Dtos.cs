@@ -1,0 +1,21 @@
+namespace CarlaHost.App;
+
+// BRIDGE.md の型。System.Text.Json の camelCase で送出する。
+
+public sealed record OscDto(bool Enabled, int TcpPort, int UdpPort, string? UrlTcp, string? UrlUdp);
+
+public sealed record EngineStateDto(
+    bool Running, string Driver, string Device, double SampleRate, int BufferSize, string ClientName,
+    OscDto Osc, string? ProjectPath, string? LastError);
+
+public sealed record ParameterDto(
+    int Id, string Name, string Unit, string Text, double Value, double Min, double Max, double Def, double Step,
+    bool IsBoolean, bool IsInteger, bool IsAutomatable);
+
+public sealed record PluginDto(
+    int Id, string Name, string Label, string Maker, string Type, string Filename,
+    bool HasCustomUi, bool UiVisible, bool Active, double Volume, double DryWet, List<ParameterDto> Parameters);
+
+public sealed record DriverDto(int Index, string Name, List<string> Devices);
+
+public sealed record DeviceInfoDto(List<uint> BufferSizes, List<double> SampleRates);

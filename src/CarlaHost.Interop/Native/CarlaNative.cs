@@ -217,4 +217,22 @@ internal static partial class CarlaNative
     [LibraryImport(Lib)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial nint carla_get_host_osc_url_udp(nint handle);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial float carla_get_internal_parameter_value(nint handle, uint pluginId, int parameterId);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial float carla_get_default_parameter_value(nint handle, uint pluginId, uint parameterId);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool carla_switch_plugins(nint handle, uint pluginIdA, uint pluginIdB);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool carla_set_engine_about_to_close(nint handle);
 }

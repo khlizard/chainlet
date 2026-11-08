@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CarlaHost.App/CarlaHost.App.csproj" />
+    <Project Path="src/CarlaHost.Core/CarlaHost.Core.csproj" />
     <Project Path="src/CarlaHost.Interop/CarlaHost.Interop.csproj" />
   </Folder>
   <Folder Name="/tests/">

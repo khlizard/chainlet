@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\CarlaHost.Core\CarlaHost.Core.csproj" />
     <ProjectReference Include="..\..\src\CarlaHost.Interop\CarlaHost.Interop.csproj" />
   </ItemGroup>
 

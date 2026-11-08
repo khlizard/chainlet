@@ -185,6 +185,24 @@ public sealed class CarlaEngine : IDisposable
     public float GetParameterValue(uint pluginId, uint parameterId)
         => CarlaNative.carla_get_current_parameter_value(_handle, pluginId, parameterId);
 
+    /// <summary>内部パラメータ (PARAMETER_ACTIVE=-2, DRYWET=-3, VOLUME=-4 など) の現在値。</summary>
+    public float GetInternalParameterValue(uint pluginId, int parameterId)
+        => CarlaNative.carla_get_internal_parameter_value(_handle, pluginId, parameterId);
+
+    public float GetDefaultParameterValue(uint pluginId, uint parameterId)
+        => CarlaNative.carla_get_default_parameter_value(_handle, pluginId, parameterId);
+
+    /// <summary>2 つのプラグインの位置を入れ替える（ContinuousRack / Patchbay 用）。</summary>
+    public bool SwitchPlugins(uint pluginIdA, uint pluginIdB)
+    {
+        bool ok = CarlaNative.carla_switch_plugins(_handle, pluginIdA, pluginIdB);
+        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
+        return ok;
+    }
+
+    /// <summary>Stop() の前に呼ぶ。</summary>
+    public bool SetAboutToClose() => CarlaNative.carla_set_engine_about_to_close(_handle);
+
     public void SetParameterValue(uint pluginId, uint parameterId, float value)
         => CarlaNative.carla_set_parameter_value(_handle, pluginId, parameterId, value);
 
