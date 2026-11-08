@@ -70,3 +70,8 @@ if (-not (Test-Path $dll)) { throw "ビルド成果物が見つからない: $dl
 Write-Host "Engine: $dll" -ForegroundColor Green
 
 if ($EngineOnly) { return }
+
+# --- C# ------------------------------------------------------------------------
+Write-Host "==> Build C# ($Configuration)" -ForegroundColor Cyan
+& dotnet build (Join-Path $Root 'CarlaHost.slnx') -c $Configuration
+if ($LASTEXITCODE -ne 0) { throw 'dotnet build に失敗' }

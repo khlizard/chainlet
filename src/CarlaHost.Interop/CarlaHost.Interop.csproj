@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>CarlaHost.Interop</RootNamespace>
+  </PropertyGroup>
+
+  <!-- エンジン DLL を、このプロジェクトを参照する全プロジェクトの出力へコピーする（pkgconf は不要） -->
+  <ItemGroup>
+    <None Include="$(CarlaEngineBinDir)libcarla_standalone2.dll;$(CarlaEngineBinDir)liblo.dll"
+          Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
