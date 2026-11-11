@@ -1124,12 +1124,12 @@ void RackGraph::processHelper(CarlaEngine::ProtectedData* const data, const floa
 
             if (noConnections)
             {
-                carla_copyFloats(audioBuffers.inBuf[0], inBuf[port], frames);
+                carla_copyFloats(audioBuffers.inBuf[0], inBuf[port-1], frames); // upstream bug: was inBuf[port]
                 noConnections = false;
             }
             else
             {
-                carla_addFloats(audioBuffers.inBuf[0], inBuf[port], frames);
+                carla_addFloats(audioBuffers.inBuf[0], inBuf[port-1], frames); // upstream bug: was inBuf[port]
             }
         }
 

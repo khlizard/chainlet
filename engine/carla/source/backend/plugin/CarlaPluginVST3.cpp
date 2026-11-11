@@ -3462,7 +3462,7 @@ public:
     bool init(const CarlaPluginPtr plugin,
               const char* const filename,
               const char* name,
-              const char* /*const label*/,
+              const char* const label,
               const uint options)
     {
         CARLA_SAFE_ASSERT_RETURN(pData->engine != nullptr, false);
@@ -3547,9 +3547,15 @@ public:
         // ------------------------------------------------------------------------------------------------------------
         // ensure entry and exit points are available
 
+       #ifdef CARLA_OS_WIN
+        // InitDll / ExitDll are optional on Windows (VST3 SDK); e.g. iZotope plugins only export GetPluginFactory.
+        // exit() already skips a null exitfn.
+        if (v3_get == nullptr)
+       #else
         if (v3_entry == nullptr || v3_exit == nullptr || v3_get == nullptr)
+       #endif
         {
-            pData->engine->setLastError("Not a VST3 plugin");
+            pData->engine->setLastError("Not a VST3 plugin (GetPluginFactory not found)");
             return false;
         }
 
@@ -3559,7 +3565,8 @@ public:
        #if defined(CARLA_OS_MAC)
         v3_entry(pData->lib == nullptr ? fMacBundleLoader.getRef() : nullptr);
        #elif defined(CARLA_OS_WIN)
-        v3_entry();
+        if (v3_entry != nullptr)
+            v3_entry();
        #else
         v3_entry(pData->lib);
        #endif
@@ -3589,7 +3596,7 @@ public:
             return false;
         }
 
-        if (! fV3.findPlugin(fV3ClassInfo))
+        if (! fV3.findPlugin(fV3ClassInfo, label))
         {
             pData->engine->setLastError("Failed to find the requested plugin in the VST3 bundle");
             return false;
@@ -3947,7 +3954,11 @@ private:
         }
 
         // must have all possible factories and exitfn set
-        bool findPlugin(ClassInfo& classInfo)
+        // label selects a class in multi-plugin bundles (e.g. Waves WaveShell).
+        // It may be the class name (what getLabel() returns and projects store)
+        // or the class id in tuid2str() format (what carla-discovery reports).
+        // An empty label keeps the original behaviour: first audio class.
+        bool findPlugin(ClassInfo& classInfo, const char* const label)
         {
             // get factory info
             v3_factory_info factoryInfo = {};
@@ -3956,6 +3967,8 @@ private:
             // get num classes
             const int32_t numClasses = v3_cpp_obj(factory1)->num_classes(factory1);
             CARLA_SAFE_ASSERT_RETURN(numClasses > 0, exit());
+
+            const bool hasLabel = label != nullptr && label[0] != '\0';
 
             // go through all relevant classes
             for (int32_t i=0; i<numClasses; ++i)
@@ -3974,11 +3987,16 @@ private:
                 if (std::strcmp(classInfo.v1.category, "Audio Module Class") != 0)
                     continue;
 
-                // FIXME multi-plugin bundle
-                break;
+                if (! hasLabel)
+                    return true;
+
+                if (std::strcmp(classInfo.v1.name, label) == 0 ||
+                    std::strcmp(tuid2str(classInfo.v1.class_id), label) == 0)
+                    return true;
             }
 
-            return true;
+            carla_zeroStruct(classInfo);
+            return exit();
         }
 
         bool initializePlugin(const v3_tuid uid,
