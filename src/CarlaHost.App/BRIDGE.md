@@ -34,6 +34,8 @@ type EngineState = {
   osc: { enabled: boolean; tcpPort: number; udpPort: number; urlTcp: string | null; urlUdp: string | null };
   projectPath: string | null;
   lastError: string | null;
+  inputChannels: number;     // デバイスの音声入力チャンネル数（停止中は 0）
+  outputChannels: number;    // デバイスの音声出力チャンネル数（停止中は 0）
 };
 
 type Settings = {            // %APPDATA%\CarlaHostController\settings.json
@@ -42,6 +44,7 @@ type Settings = {            // %APPDATA%\CarlaHostController\settings.json
   clientName: string;        // 既定 "Carla"
   pluginFolders: string[];   // プラグイン一覧を作るフォルダ
   lastProject: string | null;
+  inputLeft: number; inputRight: number; outputLeft: number; outputRight: number;   // ラックの入出力につなぐデバイスのチャンネル（1 始まり、0 = なし）。既定 1 / 2 / 1 / 2
 };
 
 type Parameter = {
@@ -62,7 +65,11 @@ type Plugin = {
 
 type Driver = { index: number; name: string; devices: string[] };
 type DeviceInfo = { bufferSizes: number[]; sampleRates: number[] };
-type PluginFile = { path: string; name: string; type: "VST2" | "VST3" | "CLAP"; folder: string };
+type PluginFile = {
+  path: string; name: string; type: "VST2" | "VST3" | "CLAP"; folder: string;
+  label?: string | null;   // VST3 のクラス ID（"0x…,0x…,0x…,0x…"）。null ならファイル内の最初のプラグイン
+  vendor?: string | null;
+};
 ```
 
 ## コマンド
@@ -70,13 +77,14 @@ type PluginFile = { path: string; name: string; type: "VST2" | "VST3" | "CLAP"; 
 | cmd | args | result |
 |---|---|---|
 | `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[] }` |
-| `listDrivers` | — | `Driver[]` |
-| `getDeviceInfo` | `{ driverIndex, device }` | `DeviceInfo \| null` |
+| `listDrivers` | — | `Driver[]`（ASIO で動作中は、ASIO のデバイス一覧に起動前に読んだ値を返す） |
+| `getDeviceInfo` | `{ driverIndex, device }` | `DeviceInfo \| null`（ASIO で動作中の ASIO デバイスは、起動前に読んだ値。読んでいないデバイスは `null`） |
 | `applyAudioSettings` | `{ driver, device, sampleRate, bufferSize, oscEnabled, oscTcpPort, oscUdpPort, clientName }` | `EngineState`（エンジンを再起動。プラグイン構成は保持する） |
-| `listPluginFiles` | — | `PluginFile[]`（`settings.pluginFolders` を走査。DLL は読み込まない） |
+| `setAudioRouting` | `{ inputLeft, inputRight, outputLeft, outputRight }`（0 以上の整数。負数はエラー） | `Settings`（保存し、エンジンを再起動せずその場でつなぎ直す。エンジン起動・プロジェクト読み込みのたびに自動で再適用する） |
+| `listPluginFiles` | — | `PluginFile[]`（`settings.pluginFolders` を走査。VST3 は中のプラグインを列挙するため別プロセスで開き、1 ファイルが複数項目になる。結果は `%LOCALAPPDATA%\CarlaHostController\vst3-classes.json` にキャッシュ。VST2 / CLAP は読み込まない） |
 | `setPluginFolders` | `{ folders: string[] }` | `Settings` |
 | `browseFolder` | — | `string \| null`（フォルダ選択ダイアログ） |
-| `addPlugin` | `{ path, type }` | `Plugin[]` |
+| `addPlugin` | `{ path, type, label? }` | `Plugin[]` |
 | `addPluginFromDialog` | — | `Plugin[] \| null`（ファイル選択ダイアログ。キャンセル時 null） |
 | `removePlugin` | `{ pluginId }` | `Plugin[]` |
 | `movePlugin` | `{ pluginId, toIndex }` | `Plugin[]`（並べ替え。Carla の `carla_switch_plugins` を使う） |

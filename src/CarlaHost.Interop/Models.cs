@@ -64,3 +64,6 @@ public sealed class EngineCallbackEventArgs(EngineCallbackOpcode action, uint pl
     public float ValueFloat { get; } = valueFloat;
     public string? ValueString { get; } = valueString;
 }
+
+/// <summary>パッチベイ接続 1 本（グループ A のポート A → グループ B のポート B）。</summary>
+public sealed record RackConnection(uint Id, uint GroupA, uint PortA, uint GroupB, uint PortB);

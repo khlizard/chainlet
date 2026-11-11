@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows.Threading;
 using CarlaHost.Core;
 using CarlaHost.Interop;
@@ -22,6 +24,8 @@ public sealed class EngineService : IDisposable
     private bool _pluginsDirty, _engineDirty, _suppress, _disposed;
     private string? _restoreFile;
     private string _currentDriver = "";
+    private readonly SemaphoreSlim _listGate = new(1);
+    private Vst3ClassCache? _vst3Cache;
 
     public AppSettings Settings { get; private set; }
     public string? ProjectPath { get; private set; }
@@ -49,6 +53,7 @@ public sealed class EngineService : IDisposable
         {
             if (_engine.LoadProject(Settings.LastProject)) ProjectPath = Settings.LastProject;
             else Raise("error", new { message = "プロジェクトを開けませんでした: " + _engine.LastError });
+            ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
             _pluginsDirty = true;
         }
         _engineDirty = true;
@@ -60,6 +65,7 @@ public sealed class EngineService : IDisposable
         var drivers = CarlaEngine.GetDriverNames();
         if (string.IsNullOrEmpty(driver))
             driver = drivers.Contains("WASAPI") ? "WASAPI" : drivers.FirstOrDefault() ?? "";
+        if (driver == AsioDriver && !_engine.IsRunning) PrefetchAsio(drivers);
         _currentDriver = driver;
 
         var opts = new EngineStartOptions
@@ -83,7 +89,11 @@ public sealed class EngineService : IDisposable
             if (ok) break;
         }
         LastError = ok ? null : _engine.LastError;
-        if (ok) RestorePendingProject();
+        if (ok)
+        {
+            RestorePendingProject();
+            ApplyRouting();
+        }
         return ok;
     }
 
@@ -97,6 +107,25 @@ public sealed class EngineService : IDisposable
             if (!_engine.LoadProject(f)) Raise("error", new { message = "プラグイン構成の復元に失敗: " + _engine.LastError });
             try { File.Delete(f); } catch { }
         }
+    }
+
+    /// <summary>設定のチャンネルをラックの入出力につなぐ。失敗しても呼び出し元は失敗させず、error イベントで知らせる。</summary>
+    private void ApplyRouting()
+    {
+        if (!_engine.IsRunning) return;
+        if (!_engine.SetRackAudioRouting(Settings.InputLeft, Settings.InputRight, Settings.OutputLeft, Settings.OutputRight))
+            Raise("error", new { message = "入出力チャンネルの接続に失敗: " + _engine.LastError });
+    }
+
+    public AppSettings SetAudioRouting(int inputLeft, int inputRight, int outputLeft, int outputRight)
+    {
+        Settings.InputLeft = inputLeft;
+        Settings.InputRight = inputRight;
+        Settings.OutputLeft = outputLeft;
+        Settings.OutputRight = outputRight;
+        SaveSettings();
+        ApplyRouting();
+        return Settings;
     }
 
     private void StopEngine()
@@ -212,7 +241,8 @@ public sealed class EngineService : IDisposable
             running ? _engine.SampleRate : 0, running ? (int)_engine.BufferSize : 0, Settings.ClientName,
             new OscDto(Settings.OscEnabled, Settings.OscTcpPort, Settings.OscUdpPort,
                 running ? _engine.OscUrlTcp : null, running ? _engine.OscUrlUdp : null),
-            ProjectPath, LastError);
+            ProjectPath, LastError,
+            running ? _engine.AudioInputCount : 0, running ? _engine.AudioOutputCount : 0);
     }
 
     private string ParamText(uint pid, uint paramId, double value)
@@ -281,14 +311,53 @@ public sealed class EngineService : IDisposable
         var names = CarlaEngine.GetDriverNames();
         var list = new List<DriverDto>();
         for (int i = 0; i < names.Count; i++)
-            list.Add(new DriverDto(i, names[i], [.. CarlaEngine.GetDriverDeviceNames((uint)i)]));
+            list.Add(new DriverDto(i, names[i], names[i] == AsioDriver ? AsioDeviceNames((uint)i) : [.. CarlaEngine.GetDriverDeviceNames((uint)i)]));
         return list;
     }
 
     public DeviceInfoDto? GetDeviceInfo(int driverIndex, string device)
     {
-        var info = CarlaEngine.GetDriverDeviceInfo((uint)driverIndex, device);
+        var names = CarlaEngine.GetDriverNames();
+        bool asio = driverIndex >= 0 && driverIndex < names.Count && names[driverIndex] == AsioDriver;
+        if (asio && AsioRunning)
+            return _asioInfo.TryGetValue(device, out var cached) ? cached : null;
+        var info = QueryDeviceInfo((uint)driverIndex, device);
+        if (asio) _asioInfo[device] = info;
+        return info;
+    }
+
+    // ASIO のドライバはプロセス内で同時に 1 つしか読み込めない。ASIO で動作中にデバイスを調べると
+    // 動作中のドライバが外れて音が止まり、エンジンを止めるときに戻らなくなる。動作中はキャッシュを返す。
+    private const string AsioDriver = "ASIO";
+    private List<string>? _asioDevices;
+    private readonly Dictionary<string, DeviceInfoDto?> _asioInfo = new(StringComparer.Ordinal);
+
+    private bool AsioRunning => _currentDriver == AsioDriver && _engine.IsRunning;
+
+    private List<string> AsioDeviceNames(uint driverIndex)
+    {
+        if (AsioRunning)
+            return _asioDevices is { } c ? [.. c] : string.IsNullOrEmpty(Settings.Device) ? [] : [Settings.Device];
+        _asioDevices = [.. CarlaEngine.GetDriverDeviceNames(driverIndex)];
+        return [.. _asioDevices];
+    }
+
+    private static DeviceInfoDto? QueryDeviceInfo(uint driverIndex, string device)
+    {
+        var info = CarlaEngine.GetDriverDeviceInfo(driverIndex, device);
         return info is null ? null : new DeviceInfoDto([.. info.BufferSizes], [.. info.SampleRates]);
+    }
+
+    /// <summary>ASIO で起動する直前（ドライバ未使用のとき）に、設定画面用のデバイス一覧と使うデバイスの情報を読んでおく。</summary>
+    private void PrefetchAsio(IReadOnlyList<string> drivers)
+    {
+        int index = -1;
+        for (int i = 0; i < drivers.Count; i++)
+            if (drivers[i] == AsioDriver) { index = i; break; }
+        if (index < 0) return;
+        AsioDeviceNames((uint)index);
+        string device = Settings.Device ?? "";
+        _asioInfo[device] = QueryDeviceInfo((uint)index, device);
     }
 
     public EngineStateDto ApplyAudioSettings(AppSettings s)
@@ -334,7 +403,71 @@ public sealed class EngineService : IDisposable
     public async Task<List<PluginFile>> ListPluginFilesAsync()
     {
         var folders = Settings.PluginFolders.ToList();
-        return await Task.Run(() => PluginFileScanner.Scan(folders));
+        await _listGate.WaitAsync();
+        try
+        {
+            return await Task.Run(async () =>
+            {
+                var files = PluginFileScanner.Scan(folders);
+                _vst3Cache ??= Vst3ClassCache.Load(Vst3CachePath);
+                return await PluginCatalog.ExpandAsync(files, _vst3Cache, ScanVst3Async);
+            });
+        }
+        finally
+        {
+            _listGate.Release();
+        }
+    }
+
+    private static string Vst3CachePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CarlaHostController", "vst3-classes.json");
+
+    private sealed record ScanOutput(bool Ok, List<Vst3ClassEntry>? Classes, string? Error);
+
+    /// <summary>VST3 の中身を別プロセス（--scan-vst3）で読む。プラグインのクラッシュや停止から本体を守るため。</summary>
+    private static async Task<Vst3ScanResult> ScanVst3Async(string path, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        };
+        psi.ArgumentList.Add("--scan-vst3");
+        psi.ArgumentList.Add(path);
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc is null) return new Vst3ScanResult(false, new(), "起動できません");
+            var stdout = proc.StandardOutput.ReadToEndAsync(ct);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(30));
+            try
+            {
+                await proc.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return new Vst3ScanResult(false, new(), "timeout");
+            }
+            string text = await stdout;
+            if (string.IsNullOrWhiteSpace(text)) return new Vst3ScanResult(false, new(), "出力がありません（終了コード " + proc.ExitCode + "）");
+            try
+            {
+                var o = JsonSerializer.Deserialize<ScanOutput>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (o is null) return new Vst3ScanResult(false, new(), "出力を解釈できません");
+                return new Vst3ScanResult(o.Ok, o.Classes ?? new(), o.Error);
+            }
+            catch (JsonException)
+            {
+                return new Vst3ScanResult(false, new(), "出力を解釈できません");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new Vst3ScanResult(false, new(), ex.Message);
+        }
     }
 
     public AppSettings SetPluginFolders(IEnumerable<string> folders)
@@ -361,7 +494,7 @@ public sealed class EngineService : IDisposable
         if (id < 0 || id >= _engine.PluginCount) throw new ArgumentException("存在しないプラグイン ID: " + id);
     }
 
-    public List<PluginDto> AddPlugin(string path, string type)
+    public List<PluginDto> AddPlugin(string path, string type, string? label)
     {
         RequireRunning();
         PluginType t = type.ToUpperInvariant() switch
@@ -371,7 +504,7 @@ public sealed class EngineService : IDisposable
             "CLAP" => PluginType.Clap,
             _ => throw new ArgumentException("未対応のプラグイン種別: " + type),
         };
-        if (!_engine.AddPlugin(t, path))
+        if (!_engine.AddPlugin(t, path, null, label))
             throw new InvalidOperationException(_engine.LastError ?? "プラグインを追加できませんでした。");
         _pluginsDirty = true;
         return GetPlugins();
@@ -392,7 +525,7 @@ public sealed class EngineService : IDisposable
             ".dll" => "VST2",
             _ => throw new ArgumentException("未対応の拡張子です。"),
         };
-        return AddPlugin(dlg.FileName, type);
+        return AddPlugin(dlg.FileName, type, null);
     }
 
     public List<PluginDto> RemovePlugin(int pluginId)
@@ -480,6 +613,7 @@ public sealed class EngineService : IDisposable
         var dlg = new OpenFileDialog { Title = "プロジェクトを開く", Filter = "Carla プロジェクト (*.carxp)|*.carxp" };
         if (dlg.ShowDialog() != true) return null;
         if (!_engine.LoadProject(dlg.FileName)) throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
+        ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
         SetProject(dlg.FileName);
         _pluginsDirty = true;
         return new { engine = GetEngineState(), plugins = GetPlugins() };

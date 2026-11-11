@@ -18,11 +18,13 @@ function renderList() {
   const box = listEl();
   box.replaceChildren();
   if (loading) {
-    box.append(h("p", { class: "list-note", role: "status" }, "プラグインを検索中…"));
+    box.append(h("p", { class: "list-note", role: "status" }, "プラグインを検索中…（初回は VST3 の中身を読み取るため時間がかかります）"));
     return;
   }
   const q = $("#add-search").value.trim().toLowerCase();
-  const shown = files.filter((f) => !q || f.name.toLowerCase().includes(q));
+  const shown = files.filter((f) => !q || f.name.toLowerCase().includes(q)
+    || (f.vendor || "").toLowerCase().includes(q)
+    || (f.path.split(/[\\/]/).pop() || "").toLowerCase().includes(q));
   if (!files.length) {
     box.append(h("p", { class: "list-note" }, "プラグインが見つかりません。下のフォルダ設定で検索先を追加してください。"));
     return;
@@ -38,7 +40,8 @@ function renderList() {
     box.append(h("h3", null, `${t}（${group.length}）`));
     for (const f of group) {
       box.append(h("button", { type: "button", class: "add-item", disabled: busy, onclick: () => addFile(f) },
-        h("span", { class: "add-item-name" }, h("span", null, f.name), h("span", { class: "tag" }, f.type)),
+        h("span", { class: "add-item-name" }, h("span", null, f.name), h("span", { class: "tag" }, f.type),
+          f.vendor ? h("span", { class: "muted" }, f.vendor) : null),
         h("span", { class: "add-item-path" }, f.path)));
     }
   }
@@ -76,7 +79,7 @@ async function changeFolders(folders) {
 async function addFile(f) {
   busy = true;
   renderList();
-  const list = await run(() => request("addPlugin", { path: f.path, type: f.type }));
+  const list = await run(() => request("addPlugin", { path: f.path, type: f.type, label: f.label ?? null }));
   busy = false;
   if (list && applyAdded(list)) $("#add-dialog").close();
   else renderList();

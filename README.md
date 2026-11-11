@@ -28,7 +28,9 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - 起動時にエンジンを開始する。ドライバの既定は WASAPI、サンプルレートの既定は 48000Hz（失敗したら 44100Hz）。
 - 起動に失敗した場合は画面上部に理由が出る。「オーディオ設定」でドライバ（ASIO / WASAPI / DirectSound）、デバイス、サンプルレート、バッファを変える。
+- 「オーディオ設定」の「入出力チャンネル」で、ラックの入力 L/R と出力 L/R をデバイスのどのチャンネルにつなぐかを選ぶ（既定は入力 1/2・出力 1/2。変更はすぐ反映され、エンジンの起動時とプロジェクトを開いたときにも設定どおりにつなぎ直す）。
 - 「プラグインを追加」で、プラグインフォルダ内の VST3 / CLAP / VST2 を名前で検索して追加する。フォルダは同じ画面で変更できる。
+- VST3 は中身のプラグインを1つずつ一覧に出す（Waves の WaveShell など、1ファイルに複数入っているものも選べる）。初回は各ファイルを別プロセスで読み取るため時間がかかる。結果はキャッシュし、ファイルが変わったときだけ読み直す。
 - ラックは上から下の順に処理される。左端の番号が OSC のプラグイン番号になる。
 - プロジェクトは Carla 形式（`.carxp`）で保存・読み込みする。
 
@@ -48,8 +50,9 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 | 場所 | 内容 |
 | --- | --- |
-| `%APPDATA%\CarlaHostController\settings.json` | ドライバ、デバイス、OSC ポート、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存） |
+| `%APPDATA%\CarlaHostController\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存） |
 | `%LOCALAPPDATA%\CarlaHostController\WebView2` | WebView2 のデータ |
+| `%LOCALAPPDATA%\CarlaHostController\vst3-classes.json` | VST3 の中身の一覧（キャッシュ。消すと次回に読み直す） |
 
 ## テスト
 
@@ -78,4 +81,7 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 - MSVC でビルドできるよう、OSC と RtAudio の可変長配列を置き換え
 - `CARLA_USE_OSC=ON` で liblo を有効化
 - DirectSound のデバイス名を UTF-8 に変換（日本語名の文字化け対策）
+- VST3 で label（クラス名またはクラス ID）を見て読み込むプラグインを選ぶ（本家は常にファイル内の最初のプラグインを読み込む）
+- ラック入力 L の接続先チャンネルが1つずれる不具合を修正
+- Windows の VST3 で `InitDll` / `ExitDll` を任意にする（iZotope など `GetPluginFactory` だけのプラグインを読み込めるようにする）
 - lilv 関連のシンボリックリンクを実ファイルに置き換え

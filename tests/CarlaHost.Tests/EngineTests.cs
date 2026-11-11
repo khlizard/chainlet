@@ -119,4 +119,44 @@ public class EngineTests
             if (File.Exists(path)) File.Delete(path);
         }
     }
+
+    private static List<(uint, uint, uint, uint)> AudioConnections(CarlaEngine e)
+        => e.GetRackConnections()
+            .Where(c => (c.GroupA == 1 && c.PortA <= 4) || (c.GroupB == 1 && c.PortB <= 4))
+            .Select(c => (c.GroupA, c.PortA, c.GroupB, c.PortB))
+            .OrderBy(c => c).ToList();
+
+    [Fact]
+    public void Dummy_ReportsTwoInputsAndOutputs()
+    {
+        using var engine = StartDummy();
+        Assert.Equal(2, engine.AudioInputCount);
+        Assert.Equal(2, engine.AudioOutputCount);
+    }
+
+    [Fact]
+    public void SetRackAudioRouting_ConnectsAndReplaces()
+    {
+        using var engine = StartDummy();
+
+        Assert.True(engine.SetRackAudioRouting(1, 2, 1, 2), engine.LastError);
+        Assert.Equal(
+            new List<(uint, uint, uint, uint)> { (1, 3, 3, 1), (1, 4, 3, 2), (2, 1, 1, 1), (2, 2, 1, 2) },
+            AudioConnections(engine));
+
+        Assert.True(engine.SetRackAudioRouting(2, 0, 2, 1), engine.LastError);
+        Assert.Equal(
+            new List<(uint, uint, uint, uint)> { (1, 3, 3, 2), (1, 4, 3, 1), (2, 2, 1, 1) },
+            AudioConnections(engine));
+    }
+
+    [Fact]
+    public void SetRackAudioRouting_SkipsChannelsBeyondCount()
+    {
+        using var engine = StartDummy();
+        Assert.True(engine.SetRackAudioRouting(5, 1, 5, 2), engine.LastError);
+        Assert.Equal(
+            new List<(uint, uint, uint, uint)> { (1, 4, 3, 2), (2, 1, 1, 2) },
+            AudioConnections(engine));
+    }
 }

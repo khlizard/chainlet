@@ -1,6 +1,6 @@
 namespace CarlaHost.Core;
 
-public sealed record PluginFile(string Path, string Name, string Type, string Folder);
+public sealed record PluginFile(string Path, string Name, string Type, string Folder, string? Label = null, string? Vendor = null);
 
 /// <summary>プラグインフォルダを再帰走査する（ファイル名だけを見る。DLL は読み込まない）。</summary>
 public static class PluginFileScanner

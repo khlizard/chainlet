@@ -59,45 +59,72 @@
         <h2 id="audio-h">オーディオ設定</h2>
         <button type="button" class="btn btn-icon" id="audio-close" aria-label="閉じる"></button>
       </div>
-      <fieldset class="dialog-body" id="audio-fields">
-        <legend class="visually-hidden">オーディオ設定</legend>
-        <div class="field">
-          <label for="au-driver">ドライバ</label>
-          <select id="au-driver"></select>
-        </div>
-        <div class="field">
-          <label for="au-device">デバイス</label>
-          <select id="au-device"></select>
-        </div>
-        <div class="field-row">
+      <div class="dialog-body">
+        <fieldset class="field-stack" id="audio-fields">
+          <legend class="visually-hidden">オーディオ設定</legend>
           <div class="field">
-            <label for="au-rate">サンプルレート</label>
-            <select id="au-rate"></select>
+            <label for="au-driver">ドライバ</label>
+            <select id="au-driver"></select>
           </div>
           <div class="field">
-            <label for="au-buffer">バッファサイズ</label>
-            <select id="au-buffer"></select>
+            <label for="au-device">デバイス</label>
+            <select id="au-device"></select>
           </div>
-        </div>
-        <div class="field check-field">
-          <input type="checkbox" id="au-osc">
-          <label for="au-osc">OSC を有効にする</label>
-        </div>
-        <div class="field-row">
+          <div class="field-row">
+            <div class="field">
+              <label for="au-rate">サンプルレート</label>
+              <select id="au-rate"></select>
+            </div>
+            <div class="field">
+              <label for="au-buffer">バッファサイズ</label>
+              <select id="au-buffer"></select>
+            </div>
+          </div>
+          <div class="field check-field">
+            <input type="checkbox" id="au-osc">
+            <label for="au-osc">OSC を有効にする</label>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="au-udp">UDP ポート（1024〜65535）</label>
+              <input type="number" id="au-udp" min="1024" max="65535" step="1" required>
+            </div>
+            <div class="field">
+              <label for="au-tcp">TCP ポート（1024〜65535）</label>
+              <input type="number" id="au-tcp" min="1024" max="65535" step="1" required>
+            </div>
+          </div>
           <div class="field">
-            <label for="au-udp">UDP ポート（1024〜65535）</label>
-            <input type="number" id="au-udp" min="1024" max="65535" step="1" required>
+            <label for="au-client">クライアント名（OSC アドレスの先頭）</label>
+            <input type="text" id="au-client" autocomplete="off" required>
           </div>
-          <div class="field">
-            <label for="au-tcp">TCP ポート（1024〜65535）</label>
-            <input type="number" id="au-tcp" min="1024" max="65535" step="1" required>
+          <div class="field-group" role="group" aria-labelledby="routing-h">
+            <h3 id="routing-h">入出力チャンネル</h3>
+            <div class="field-row">
+              <div class="field">
+                <label for="au-in-l">入力 L</label>
+                <select id="au-in-l"></select>
+              </div>
+              <div class="field">
+                <label for="au-in-r">入力 R</label>
+                <select id="au-in-r"></select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="au-out-l">出力 L</label>
+                <select id="au-out-l"></select>
+              </div>
+              <div class="field">
+                <label for="au-out-r">出力 R</label>
+                <select id="au-out-r"></select>
+              </div>
+            </div>
+            <p class="muted" id="routing-note" hidden>エンジンが動作中のときに選べます。</p>
+            <p class="muted">ドライバやデバイスを変えたあとは、適用してから選び直してください。</p>
           </div>
-        </div>
-        <div class="field">
-          <label for="au-client">クライアント名（OSC アドレスの先頭）</label>
-          <input type="text" id="au-client" autocomplete="off" required>
-        </div>
-      </fieldset>
+        </fieldset>
+      </div>
       <div class="dialog-foot">
         <p class="form-error" id="audio-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary" id="audio-apply">適用</button>

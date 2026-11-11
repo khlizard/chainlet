@@ -83,11 +83,14 @@ public sealed class Bridge
                     OscUdpPort = Int(a, "oscUdpPort"),
                     ClientName = Str(a, "clientName"),
                 });
+            case "setAudioRouting":
+                return _service.SetAudioRouting(NonNegInt(a, "inputLeft"), NonNegInt(a, "inputRight"),
+                    NonNegInt(a, "outputLeft"), NonNegInt(a, "outputRight"));
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
                 return _service.SetPluginFolders(Prop(a, "folders").EnumerateArray().Select(x => x.GetString() ?? ""));
             case "browseFolder": return _service.BrowseFolder();
-            case "addPlugin": return _service.AddPlugin(Str(a, "path"), Str(a, "type"));
+            case "addPlugin": return _service.AddPlugin(Str(a, "path"), Str(a, "type"), OptStr(a, "label"));
             case "addPluginFromDialog": return _service.AddPluginFromDialog();
             case "removePlugin": return _service.RemovePlugin(Int(a, "pluginId"));
             case "movePlugin": return _service.MovePlugin(Int(a, "pluginId"), Int(a, "toIndex"));
@@ -112,9 +115,20 @@ public sealed class Bridge
     }
 
     private static int Int(JsonElement a, string n) => (int)Math.Round(Prop(a, n).GetDouble());
+    private static int NonNegInt(JsonElement a, string n)
+    {
+        int v = Int(a, n);
+        if (v < 0) throw new ArgumentException("0 以上を指定してください: " + n);
+        return v;
+    }
     private static float Float(JsonElement a, string n) => (float)Prop(a, n).GetDouble();
     private static bool Bool(JsonElement a, string n) => Prop(a, n).GetBoolean();
     private static string Str(JsonElement a, string n) => Prop(a, n).GetString() ?? "";
+
+    /// <summary>省略可能な文字列。無い・null・空文字は null。</summary>
+    private static string? OptStr(JsonElement a, string n)
+        => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String
+            && v.GetString() is { Length: > 0 } s ? s : null;
 
     private static int? NullableInt(JsonElement a, string n)
         => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number

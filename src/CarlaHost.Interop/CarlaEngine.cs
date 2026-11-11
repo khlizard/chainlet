@@ -17,6 +17,12 @@ public sealed class CarlaEngine : IDisposable
     private readonly nint _handle;
     private bool _disposed;
 
+    // パッチベイ状態（コールバックから更新されるので _patchLock で保護する）
+    private readonly object _patchLock = new();
+    private readonly HashSet<uint> _inputPorts = [];
+    private readonly HashSet<uint> _outputPorts = [];
+    private readonly Dictionary<uint, RackConnection> _connections = [];
+
     /// <summary>
     /// エンジンのコールバック。エンジンのスレッド（UI スレッド以外）から呼ばれることがあるため、
     /// UI 更新は購読側でディスパッチすること。
@@ -111,6 +117,7 @@ public sealed class CarlaEngine : IDisposable
             SetOption(EngineOption.OscPortTcp, options.OscTcpPort);
             SetOption(EngineOption.OscPortUdp, options.OscUdpPort);
         }
+        ClearPatchbayState();
         bool ok = CarlaNative.carla_engine_init(_handle, driverName, clientName);
         LastError = ok ? null : NullableStr(CarlaNative.carla_get_last_error(_handle)) ?? "不明なエラー";
         return ok;
@@ -120,7 +127,103 @@ public sealed class CarlaEngine : IDisposable
     {
         bool ok = CarlaNative.carla_engine_close(_handle);
         if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
+        ClearPatchbayState();
         return ok;
+    }
+
+    // ---- ラックの音声ルーティング ---------------------------------------------------
+
+    private const uint GroupCarla = 1, GroupDeviceIn = 2, GroupDeviceOut = 3;
+
+    /// <summary>デバイスの音声入力ポート数。</summary>
+    public int AudioInputCount { get { lock (_patchLock) return _inputPorts.Count; } }
+
+    /// <summary>デバイスの音声出力ポート数。</summary>
+    public int AudioOutputCount { get { lock (_patchLock) return _outputPorts.Count; } }
+
+    /// <summary>現在の接続の一覧（コピー）。</summary>
+    public IReadOnlyList<RackConnection> GetRackConnections()
+    {
+        lock (_patchLock) return [.. _connections.Values];
+    }
+
+    /// <summary>
+    /// ラックの入出力 (In L/R, Out L/R) とデバイスのチャンネルをつなぎ直す。チャンネルは 1 始まりで 0 = なし。
+    /// 範囲外のチャンネルは無視する。MIDI の接続は触らない。失敗時は LastError を参照。
+    /// </summary>
+    public bool SetRackAudioRouting(int inputLeft, int inputRight, int outputLeft, int outputRight)
+    {
+        bool ok = true;
+        List<RackConnection> old;
+        int inCount, outCount;
+        lock (_patchLock)
+        {
+            old = [.. _connections.Values.Where(c =>
+                (c.GroupA == GroupCarla && c.PortA is >= 1 and <= 4) || (c.GroupB == GroupCarla && c.PortB is >= 1 and <= 4))];
+            inCount = _inputPorts.Count;
+            outCount = _outputPorts.Count;
+        }
+        foreach (var c in old)
+            ok &= Check(CarlaNative.carla_patchbay_disconnect(_handle, true, c.Id));
+
+        void In(int ch, uint carlaPort)
+        {
+            if (ch >= 1 && ch <= inCount)
+                ok &= Check(CarlaNative.carla_patchbay_connect(_handle, true, GroupDeviceIn, (uint)ch, GroupCarla, carlaPort));
+        }
+        void Out(int ch, uint carlaPort)
+        {
+            if (ch >= 1 && ch <= outCount)
+                ok &= Check(CarlaNative.carla_patchbay_connect(_handle, true, GroupCarla, carlaPort, GroupDeviceOut, (uint)ch));
+        }
+        In(inputLeft, 1);
+        In(inputRight, 2);
+        Out(outputLeft, 3);
+        Out(outputRight, 4);
+        return ok;
+    }
+
+    private bool Check(bool ok)
+    {
+        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle)) ?? "不明なエラー";
+        return ok;
+    }
+
+    private void ClearPatchbayState()
+    {
+        lock (_patchLock)
+        {
+            _inputPorts.Clear();
+            _outputPorts.Clear();
+            _connections.Clear();
+        }
+    }
+
+    private void TrackPatchbay(EngineCallbackOpcode action, uint id, int v1, string? text)
+    {
+        lock (_patchLock)
+        {
+            switch (action)
+            {
+                case EngineCallbackOpcode.PatchbayPortAdded when v1 > 0:
+                    if (id == GroupDeviceIn) _inputPorts.Add((uint)v1);
+                    else if (id == GroupDeviceOut) _outputPorts.Add((uint)v1);
+                    break;
+                case EngineCallbackOpcode.PatchbayPortRemoved when v1 > 0:
+                    if (id == GroupDeviceIn) _inputPorts.Remove((uint)v1);
+                    else if (id == GroupDeviceOut) _outputPorts.Remove((uint)v1);
+                    break;
+                case EngineCallbackOpcode.PatchbayConnectionAdded:
+                    var parts = (text ?? "").Split(':');
+                    if (parts.Length == 4 && uint.TryParse(parts[0], out var ga) && uint.TryParse(parts[1], out var pa)
+                        && uint.TryParse(parts[2], out var gb) && uint.TryParse(parts[3], out var pb))
+                        _connections[id] = new RackConnection(id, ga, pa, gb, pb);
+                    break;
+                case EngineCallbackOpcode.PatchbayConnectionRemoved:
+                    _connections.Remove(id);
+                    break;
+            }
+        }
     }
 
     /// <summary>定期的に呼ぶこと。OSC メッセージの処理などはここで行われる。</summary>
@@ -242,8 +345,10 @@ public sealed class CarlaEngine : IDisposable
         if (engine is null) return;
         try
         {
+            string? text = NullableStr(valueStr);
+            engine.TrackPatchbay((EngineCallbackOpcode)action, pluginId, v1, text);
             engine.Callback?.Invoke(engine, new EngineCallbackEventArgs(
-                (EngineCallbackOpcode)action, pluginId, v1, v2, v3, valuef, NullableStr(valueStr)));
+                (EngineCallbackOpcode)action, pluginId, v1, v2, v3, valuef, text));
         }
         catch
         {

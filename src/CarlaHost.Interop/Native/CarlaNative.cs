@@ -200,6 +200,16 @@ internal static partial class CarlaNative
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial void carla_show_custom_ui(nint handle, uint pluginId, [MarshalAs(UnmanagedType.I1)] bool yesNo);
 
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool carla_patchbay_connect(nint handle, [MarshalAs(UnmanagedType.I1)] bool external, uint groupIdA, uint portIdA, uint groupIdB, uint portIdB);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool carla_patchbay_disconnect(nint handle, [MarshalAs(UnmanagedType.I1)] bool external, uint connectionId);
+
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     [return: MarshalAs(UnmanagedType.I1)]

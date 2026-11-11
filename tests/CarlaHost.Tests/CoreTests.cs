@@ -70,4 +70,25 @@ public class CoreTests : IDisposable
         var missing = SettingsStore.Load(Path.Combine(_dir, "nope.json"));
         Assert.Equal(22752, missing.OscUdpPort);
     }
+
+    [Fact]
+    public void Settings_RoutingMissingKeys_LoadDefaults()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{ \"driver\": \"ASIO\" }");
+        var s = SettingsStore.Load(path);
+        Assert.Equal(1, s.InputLeft);
+        Assert.Equal(2, s.InputRight);
+        Assert.Equal(1, s.OutputLeft);
+        Assert.Equal(2, s.OutputRight);
+    }
+
+    [Fact]
+    public void Settings_RoutingRoundTrip_KeepsValues()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        SettingsStore.Save(path, new AppSettings { InputLeft = 3, InputRight = 0, OutputLeft = 5, OutputRight = 6 });
+        var s = SettingsStore.Load(path);
+        Assert.Equal((3, 0, 5, 6), (s.InputLeft, s.InputRight, s.OutputLeft, s.OutputRight));
+    }
 }

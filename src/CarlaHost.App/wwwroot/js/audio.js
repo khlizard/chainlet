@@ -38,6 +38,37 @@ async function loadInfo(rate, buffer) {
   fill($("#au-buffer"), [{ value: "", label: "既定" }, ...(info?.bufferSizes || []).map((n) => ({ value: String(n), label: `${n} samples` }))], buffer == null ? "" : String(buffer));
 }
 
+const ROUTING = [
+  ["#au-in-l", "inputLeft", "inputChannels"],
+  ["#au-in-r", "inputRight", "inputChannels"],
+  ["#au-out-l", "outputLeft", "outputChannels"],
+  ["#au-out-r", "outputRight", "outputChannels"],
+];
+
+function fillRouting() {
+  const s = store.settings || {};
+  const e = store.engine || {};
+  const running = !!e.running;
+  for (const [sel, key, countKey] of ROUTING) {
+    const n = running ? e[countKey] || 0 : 0;
+    const cur = s[key] ?? 0;
+    const opts = [{ value: "0", label: "なし" }];
+    for (let i = 1; i <= n; i++) opts.push({ value: String(i), label: String(i) });
+    if (cur > n) opts.push({ value: String(cur), label: `${cur}（このデバイスにはありません）` });
+    fill($(sel), opts, String(cur));
+    $(sel).disabled = !running;
+  }
+  $("#routing-note").hidden = running;
+}
+
+async function applyRouting() {
+  const args = {};
+  for (const [sel, key] of ROUTING) args[key] = Number($(sel).value);
+  const s = await run(() => request("setAudioRouting", args));
+  if (s) store.settings = s;
+  fillRouting();
+}
+
 function setError(msg) {
   const el = $("#audio-error");
   el.hidden = !msg;
@@ -61,6 +92,7 @@ function init() {
   });
   $("#au-device").addEventListener("change", () => loadInfo($("#au-rate").value || null, $("#au-buffer").value || null));
   $("#au-osc").addEventListener("change", syncOsc);
+  for (const [sel] of ROUTING) $(sel).addEventListener("change", applyRouting);
   $("#audio-form").addEventListener("submit", apply);
 }
 
@@ -99,6 +131,7 @@ async function apply(ev) {
     else setError(result.lastError || "エンジンを開始できませんでした");
   }
   fields.disabled = false;
+  fillRouting();
   btn.disabled = false;
   btn.textContent = "適用";
   btn.removeAttribute("aria-busy");
@@ -121,5 +154,6 @@ export async function openAudio() {
   $("#au-tcp").value = s.oscTcpPort ?? e.osc?.tcpPort ?? 22752;
   $("#au-client").value = s.clientName || e.clientName || "Carla";
   syncOsc();
+  fillRouting();
   await loadInfo(s.sampleRate ?? null, s.bufferSize ?? null);
 }

@@ -6,7 +6,7 @@ public sealed record OscDto(bool Enabled, int TcpPort, int UdpPort, string? UrlT
 
 public sealed record EngineStateDto(
     bool Running, string Driver, string Device, double SampleRate, int BufferSize, string ClientName,
-    OscDto Osc, string? ProjectPath, string? LastError);
+    OscDto Osc, string? ProjectPath, string? LastError, int InputChannels, int OutputChannels);
 
 public sealed record ParameterDto(
     int Id, string Name, string Unit, string Text, double Value, double Min, double Max, double Def, double Step,

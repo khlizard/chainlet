@@ -16,6 +16,11 @@ public sealed class AppSettings
     public string ClientName { get; set; } = "Carla";
     public List<string> PluginFolders { get; set; } = DefaultPluginFolders();
     public string? LastProject { get; set; }
+    /// <summary>ラック入出力につなぐデバイスのチャンネル（1 始まり、0 = なし）。</summary>
+    public int InputLeft { get; set; } = 1;
+    public int InputRight { get; set; } = 2;
+    public int OutputLeft { get; set; } = 1;
+    public int OutputRight { get; set; } = 2;
 
     public static List<string> DefaultPluginFolders() =>
         new[]

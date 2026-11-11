@@ -51,6 +51,7 @@ export function createMock(emit) {
     oscEnabled: true, oscTcpPort: 22752, oscUdpPort: 22752, clientName: "Carla",
     pluginFolders: ["C:\\Program Files\\Common Files\\VST3", "C:\\Program Files\\Common Files\\CLAP"],
     lastProject: null,
+    inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
   };
   let projectPath = null;
   let lastError = null;
@@ -83,6 +84,8 @@ export function createMock(emit) {
       osc: { enabled: on, tcpPort: settings.oscTcpPort, udpPort: settings.oscUdpPort, urlTcp: on ? `osc.tcp://127.0.0.1:${settings.oscTcpPort}/${settings.clientName}` : null, urlUdp: on ? `osc.udp://127.0.0.1:${settings.oscUdpPort}/${settings.clientName}` : null },
       projectPath,
       lastError,
+      inputChannels: running ? 8 : 0,
+      outputChannels: running ? 8 : 0,
     };
   }
 
@@ -97,7 +100,12 @@ export function createMock(emit) {
   const files = () => settings.pluginFolders.flatMap((folder) => {
     const t = /clap/i.test(folder) ? "CLAP" : /vst2|vstplugins/i.test(folder) ? "VST2" : "VST3";
     const ext = t === "CLAP" ? ".clap" : t === "VST2" ? ".dll" : ".vst3";
-    return ["Fake EQ", "Fake Reverb", "Fake Compressor", "Fake Synth"].map((n) => ({ path: `${folder}\\${n.replace(" ", "")}${ext}`, name: n, type: t, folder }));
+    const plain = ["Fake EQ", "Fake Reverb", "Fake Compressor", "Fake Synth"].map((n) => ({ path: `${folder}\\${n.replace(" ", "")}${ext}`, name: n, type: t, folder }));
+    if (t !== "VST3") return plain;
+    // 1 つの VST3 ファイルに複数のプラグインが入っている例（WaveShell など）
+    const shell = `${folder}\\WaveShell1-VST3 16.7_x64.vst3`;
+    const waves = [["Clarity Vx Pro", "0x5653544D,0x56585043,0x436C6172,0x69747920"], ["Fake Waves EQ", "0x5653544D,0x57455143,0x46616B65,0x20455120"], ["Fake Waves Comp", "0x5653544D,0x57434F4D,0x46616B65,0x436F6D70"]];
+    return [...plain, ...waves.map(([name, label]) => ({ path: shell, name, type: t, folder, label, vendor: "Waves" }))];
   });
 
   const commands = {
@@ -120,11 +128,17 @@ export function createMock(emit) {
       setTimeout(() => emit("engineState", e), 0);
       return e;
     },
+    setAudioRouting: ({ inputLeft, inputRight, outputLeft, outputRight }) => {
+      if ([inputLeft, inputRight, outputLeft, outputRight].some((v) => !Number.isInteger(v) || v < 0)) throw new Error("0 以上を指定してください");
+      Object.assign(settings, { inputLeft, inputRight, outputLeft, outputRight });
+      return clone(settings);
+    },
     listPluginFiles: () => files(),
     setPluginFolders: ({ folders }) => { settings.pluginFolders = [...folders]; return clone(settings); },
     browseFolder: () => (settings.pluginFolders.includes("D:\\Plugins\\VST2") ? "D:\\Plugins\\Extra" : "D:\\Plugins\\VST2"),
-    addPlugin: ({ path, type }) => {
-      const name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+    addPlugin: ({ path, type, label }) => {
+      const hit = label ? files().find((f) => f.path === path && f.label === label) : null;
+      const name = hit ? hit.name : path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
       plugins.push(makeGeneric(name, type, path));
       return list();
     },
