@@ -45,6 +45,31 @@ public sealed class EngineService : IDisposable
 
     // ---- 起動・停止 -----------------------------------------------------------------
 
+    private bool _startRequested;
+    private bool _startPending = true; // 画面の最初の getState が BeginStart より先に来ることがあるので、起動が終わるまで true
+
+    /// <summary>
+    /// エンジンの起動を UI スレッドの空き時間に予約する（2 回目以降は何もしない）。
+    /// 起動とプロジェクトの読み込みは数秒かかることがあるので、画面を先に描画させるために使う。
+    /// </summary>
+    public void BeginStart()
+    {
+        if (_startRequested) return;
+        _startRequested = true;
+        _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (_disposed) return;
+            StartTotalMix(); // 受信は別スレッドなので、エンジンの起動中にチャンネル名を受け取っておける
+            try { Start(); }
+            catch (Exception ex)
+            {
+                LastError = "エンジンの初期化に失敗しました: " + ex.Message;
+                _timer.Start(); // 状態を画面へ送るため
+            }
+            finally { _startPending = false; _engineDirty = true; }
+        });
+    }
+
     public void Start()
     {
         StartEngine();
@@ -128,6 +153,18 @@ public sealed class EngineService : IDisposable
         return Settings;
     }
 
+    /// <summary>テーマが変わったとき（値は "auto" / "light" / "dark"）。ウィンドウ側が配色とタイトルバーに反映する。</summary>
+    public event Action<string>? ThemeChanged;
+
+    public AppSettings SetTheme(string theme)
+    {
+        if (theme is not ("auto" or "light" or "dark")) throw new ArgumentException("テーマは auto / light / dark のどれかを指定してください");
+        Settings.Theme = theme;
+        SaveSettings();
+        ThemeChanged?.Invoke(theme);
+        return Settings;
+    }
+
     private void StopEngine()
     {
         if (!_engine.IsRunning) return;
@@ -143,6 +180,92 @@ public sealed class EngineService : IDisposable
         _timer.Stop();
         try { StopEngine(); } catch { }
         _engine.Dispose();
+        _totalMix?.Dispose();
+        _totalMix = null;
+    }
+
+    // ---- TotalMix FX 連携（OSC でチャンネル名を受け取る） ----------------------------
+
+    private TotalMixClient? _totalMix;
+    private string? _totalMixError;
+    private volatile bool _totalMixDirty;
+    private string _lastTotalMixStatus = "";
+    private long _lastTotalMixRaise;
+
+    private void StartTotalMix()
+    {
+        _totalMix?.Dispose();
+        _totalMix = null;
+        _totalMixError = null;
+        var t = Settings.TotalMix;
+        if (!t.Enabled) return;
+        try
+        {
+            _totalMix = new TotalMixClient(t.Host, t.SendPort, t.ReceivePort);
+            _totalMix.Changed += () => _totalMixDirty = true; // 受信スレッドから。画面への送信は Tick でまとめて行う
+            _totalMix.RequestAll();
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            _totalMixError = $"受信ポート {t.ReceivePort} を開けません（ほかのアプリが使用中かもしれません）: {ex.Message}";
+        }
+        catch (ArgumentException ex)
+        {
+            _totalMixError = ex.Message;
+        }
+        _totalMixDirty = true;
+    }
+
+    private string TotalMixStatus()
+    {
+        if (!Settings.TotalMix.Enabled) return "off";
+        if (_totalMix is null) return "error";
+        // TotalMix は状態を約 1 秒ごとに送ってくるので、5 秒届かなければ応答なしとみなす
+        return _totalMix.LastReceivedUtc is { } t && DateTime.UtcNow - t < TimeSpan.FromSeconds(5) ? "connected" : "waiting";
+    }
+
+    public InterfaceInfoDto GetInterfaceInfo()
+    {
+        var t = Settings.TotalMix;
+        var c = _totalMix;
+        return new InterfaceInfoDto(t.Enabled, t.Host, t.SendPort, t.ReceivePort, TotalMixStatus(), _totalMixError,
+            c?.DeviceName, c?.GetNames(TotalMixBus.Input) ?? [], c?.GetNames(TotalMixBus.Playback) ?? []);
+    }
+
+    /// <summary>TotalMix 連携の設定を保存してつなぎ直し、最初の応答（最大 1.5 秒）を待って状態を返す。</summary>
+    public async Task<InterfaceInfoDto> SetTotalMixAsync(bool enabled, string host, int sendPort, int receivePort)
+    {
+        var t = Settings.TotalMix;
+        t.Enabled = enabled;
+        t.Host = string.IsNullOrEmpty(host) ? "127.0.0.1" : host;
+        t.SendPort = sendPort;
+        t.ReceivePort = receivePort;
+        SaveSettings();
+        StartTotalMix();
+        if (_totalMix is { } c)
+        {
+            var until = DateTime.UtcNow.AddMilliseconds(1500);
+            while (c.LastReceivedUtc is null && DateTime.UtcNow < until) await Task.Delay(100);
+            if (c.LastReceivedUtc is not null) await Task.Delay(300); // 名前は状態より少し遅れて届くことがある
+        }
+        var info = GetInterfaceInfo();
+        _lastTotalMixStatus = info.Status;
+        _totalMixDirty = false;
+        Raise("interfaceInfo", info);
+        return info;
+    }
+
+    /// <summary>変更があれば 200ms 以上あけて interfaceInfo を送る。接続状態の変化（応答なしになった等）も送る。</summary>
+    private void FlushTotalMix()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastTotalMixRaise < 200) return;
+        string status = TotalMixStatus();
+        if (!_totalMixDirty && status == _lastTotalMixStatus) return;
+        _totalMixDirty = false;
+        _lastTotalMixStatus = status;
+        _lastTotalMixRaise = now;
+        Raise("interfaceInfo", GetInterfaceInfo());
     }
 
     // ---- 定期処理・コールバック -----------------------------------------------------
@@ -152,6 +275,39 @@ public sealed class EngineService : IDisposable
         if (_disposed) return;
         _engine.Idle();
         Flush();
+        if (!_suppress) FlushTotalMix();
+        if (!_suppress) FlushLevels();
+    }
+
+    /// <summary>画面が見えているか。最小化中は false にして、音量ゲージの値を送らない。</summary>
+    public bool UiVisible { get; set; } = true;
+
+    private readonly float[] _peakBuf = new float[4];
+    private int _levelTick;
+    private bool _levelsSilent;
+
+    /// <summary>
+    /// 音量ゲージ用のピーク値を送る（Tick の 2 回に 1 回 = 約 25 回/秒）。値は前回読んでからの最大値（線形 0〜1）。
+    /// 無音が続く間は、0 を 1 回送ったあと送らない。
+    /// </summary>
+    private void FlushLevels()
+    {
+        if ((++_levelTick & 1) != 0 || !_engine.IsRunning || !UiVisible) return;
+        Span<float> b = _peakBuf;
+        _engine.ReadRackPeaks(b);
+        float[] rack = [b[0], b[1], b[2], b[3]];
+        bool any = b[0] > 0 || b[1] > 0 || b[2] > 0 || b[3] > 0;
+        uint count = _engine.PluginCount;
+        var plugins = new float[count][];
+        for (uint i = 0; i < count; i++)
+        {
+            _engine.ReadPeaks(i, b);
+            plugins[i] = [b[2], b[3]]; // 出力 L/R
+            any |= b[2] > 0 || b[3] > 0;
+        }
+        if (!any && _levelsSilent) return;
+        _levelsSilent = !any;
+        Raise("levels", new { rack, plugins });
     }
 
     private void Flush()
@@ -242,7 +398,8 @@ public sealed class EngineService : IDisposable
             new OscDto(Settings.OscEnabled, Settings.OscTcpPort, Settings.OscUdpPort,
                 running ? _engine.OscUrlTcp : null, running ? _engine.OscUrlUdp : null),
             ProjectPath, LastError,
-            running ? _engine.AudioInputCount : 0, running ? _engine.AudioOutputCount : 0);
+            running ? _engine.AudioInputCount : 0, running ? _engine.AudioOutputCount : 0, _startPending,
+            running ? _engine.GetExternalAudioPortNames(true) : [], running ? _engine.GetExternalAudioPortNames(false) : []);
     }
 
     private string ParamText(uint pid, uint paramId, double value)
@@ -304,7 +461,7 @@ public sealed class EngineService : IDisposable
 
     // ---- ブリッジから呼ばれる操作 ---------------------------------------------------
 
-    public object GetState() => new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins() };
+    public object GetState() => new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), interfaceInfo = GetInterfaceInfo() };
 
     public List<DriverDto> ListDrivers()
     {
@@ -419,8 +576,7 @@ public sealed class EngineService : IDisposable
         }
     }
 
-    private static string Vst3CachePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CarlaHostController", "vst3-classes.json");
+    private static string Vst3CachePath => Path.Combine(AppPaths.Local, "vst3-classes.json");
 
     private sealed record ScanOutput(bool Ok, List<Vst3ClassEntry>? Classes, string? Error);
 

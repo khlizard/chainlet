@@ -501,6 +501,9 @@ public:
 
         if (yesNo)
         {
+            // re-opened before the hidden window was torn down, keep using it
+            fUI.pendingDestroy = false;
+
             String uiTitle;
 
             if (pData->uiTitle.isNotEmpty())
@@ -595,7 +598,15 @@ public:
             fUI.isVisible = false;
 
             if (fUI.window != nullptr)
+            {
                 fUI.window->hide();
+
+                // A hidden but still open editor keeps rendering, so close it.
+                // This can be called from inside the window's own idle/close handling,
+                // so the teardown is deferred to uiIdle().
+                if (! fUI.isEmbed)
+                    fUI.pendingDestroy = true;
+            }
 
             if (fUI.isEmbed)
             {
@@ -604,6 +615,28 @@ public:
                 dispatcher(effEditClose);
             }
         }
+    }
+
+    // Close the editor of a hidden (non-embed) window and delete the window.
+    // The next showCustomUI(true) creates a new window and opens the editor again.
+    void destroyHiddenUI()
+    {
+        if (! fUI.pendingDestroy)
+            return;
+
+        fUI.pendingDestroy = false;
+
+        if (fUI.window == nullptr || fUI.isVisible || fUI.isEmbed)
+            return;
+
+        if (fUI.isOpen)
+        {
+            fUI.isOpen = false;
+            dispatcher(effEditClose);
+        }
+
+        delete fUI.window;
+        fUI.window = nullptr;
     }
 
     void* embedCustomUI(void* const ptr) override
@@ -663,6 +696,8 @@ public:
 
         if (fUI.window != nullptr)
             fUI.window->idle();
+
+        destroyHiddenUI();
 
         CarlaPlugin::uiIdle();
     }
@@ -2749,12 +2784,14 @@ private:
         bool isEmbed;
         bool isOpen;
         bool isVisible;
+        bool pendingDestroy;
         CarlaPluginUI* window;
 
         UI() noexcept
             : isEmbed(false),
               isOpen(false),
               isVisible(false),
+              pendingDestroy(false),
               window(nullptr) {}
 
         ~UI()

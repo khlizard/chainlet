@@ -6,6 +6,7 @@ export const store = {
   confirmRemoveId: null,
   error: null,
   pendingFocus: null,
+  interfaceInfo: null, // TotalMix FX 連携の状態とチャンネル名（BRIDGE.md の InterfaceInfo）
 };
 
 const subs = {};

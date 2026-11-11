@@ -10,6 +10,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // インストール・更新・アンインストール時に Velopack が渡す引数を処理する（該当しなければ何もしない）
+        Velopack.VelopackApp.Build().Run();
+
         if (args.Length == 2 && args[0] == "--scan-vst3")
             return ScanVst3(args[1]); // WPF のオブジェクトは一切作らない
 

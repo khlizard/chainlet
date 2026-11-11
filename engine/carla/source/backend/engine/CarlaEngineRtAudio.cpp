@@ -222,6 +222,7 @@ public:
         const bool isDummy(fAudio.getCurrentApi() == RtAudio::RtAudio::RTAUDIO_DUMMY);
         bool deviceSet = false;
         RtAudio::StreamParameters iParams, oParams;
+        std::vector<std::string> inNames, outNames;
 
         if (isDummy)
         {
@@ -257,6 +258,8 @@ public:
                         oParams.deviceId  = i;
                         iParams.nChannels = devInfo.inputChannels;
                         oParams.nChannels = devInfo.outputChannels;
+                        inNames  = devInfo.inputChannelNames;
+                        outNames = devInfo.outputChannelNames;
                         break;
                     }
                 }
@@ -266,8 +269,14 @@ public:
             {
                 iParams.deviceId  = fAudio.getDefaultInputDevice();
                 oParams.deviceId  = fAudio.getDefaultOutputDevice();
-                iParams.nChannels = fAudio.getDeviceInfo(iParams.deviceId).inputChannels;
-                oParams.nChannels = fAudio.getDeviceInfo(oParams.deviceId).outputChannels;
+                {
+                    const RtAudio::DeviceInfo inInfo(fAudio.getDeviceInfo(iParams.deviceId));
+                    const RtAudio::DeviceInfo outInfo(fAudio.getDeviceInfo(oParams.deviceId));
+                    iParams.nChannels = inInfo.inputChannels;
+                    oParams.nChannels = outInfo.outputChannels;
+                    inNames  = inInfo.inputChannelNames;
+                    outNames = outInfo.outputChannelNames;
+                }
 
                 carla_stdout("No device set, using %i inputs and %i outputs", iParams.nChannels, oParams.nChannels);
             }
@@ -281,6 +290,13 @@ public:
             iParams.nChannels = carla_fixedValue(0U, 128U, iParams.nChannels);
             oParams.nChannels = carla_fixedValue(0U, 128U, oParams.nChannels);
             fAudioInterleaved = fAudio.getCurrentApi() == RtAudio::UNIX_PULSE;
+
+            if (inNames.size() > iParams.nChannels)
+                inNames.resize(iParams.nChannels);
+            if (outNames.size() > oParams.nChannels)
+                outNames.resize(oParams.nChannels);
+            fAudioInNames  = inNames;
+            fAudioOutNames = outNames;
         }
 
         RtAudio::StreamOptions rtOptions;
@@ -360,6 +376,16 @@ public:
         return true;
     }
 
+    const char* getExternalAudioPortName(const bool isInput, const uint portId) const noexcept override
+    {
+        const std::vector<std::string>& names(isInput ? fAudioInNames : fAudioOutNames);
+
+        if (portId == 0 || portId > names.size() || names[portId - 1].empty())
+            return nullptr;
+
+        return names[portId - 1].c_str();
+    }
+
     bool close() override
     {
         carla_debug("CarlaEngineRtAudio::close()");
@@ -417,6 +443,8 @@ public:
 
         fAudioInCount  = 0;
         fAudioOutCount = 0;
+        fAudioInNames.clear();
+        fAudioOutNames.clear();
         fLastEventTime = 0;
         fDeviceName.clear();
 
@@ -1042,6 +1070,8 @@ private:
     bool fAudioInterleaved;
     uint fAudioInCount;
     uint fAudioOutCount;
+    std::vector<std::string> fAudioInNames;
+    std::vector<std::string> fAudioOutNames;
     uint64_t fLastEventTime;
 
     // current device name

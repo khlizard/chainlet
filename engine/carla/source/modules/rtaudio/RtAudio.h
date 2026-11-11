@@ -294,6 +294,8 @@ class RTAUDIO_DLL_PUBLIC RtAudio
     std::vector<unsigned int> sampleRates; /*!< Supported sample rates (queried from list of standard rates). */
     unsigned int preferredSampleRate; /*!< Preferred sample rate, eg. for WASAPI the system sample rate. */
     RtAudioFormat nativeFormats;  /*!< Bit mask of supported data formats. */
+    std::vector<std::string> inputChannelNames;  /*!< Driver-reported input channel names (ASIO only, may be empty). */
+    std::vector<std::string> outputChannelNames; /*!< Driver-reported output channel names (ASIO only, may be empty). */
 
     // Default constructor.
     DeviceInfo()

@@ -4,14 +4,18 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <AssemblyName>CarlaHostController</AssemblyName>
+    <AssemblyName>Chainlet</AssemblyName>
     <RootNamespace>CarlaHost.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- インストーラーとウィンドウに出る版数。上げてから scripts/pack.ps1 を実行する -->
+    <Version>0.1.0</Version>
     <StartupObject>CarlaHost.App.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,7 +23,7 @@
     <ProjectReference Include="..\CarlaHost.Core\CarlaHost.Core.csproj" />
   </ItemGroup>
 
-  <!-- Web UI（WebView2 が https://app.local/ として配信する） -->
+  <!-- Web UI（WebView2 が https://carlahost.example/ として配信する） -->
   <ItemGroup>
     <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

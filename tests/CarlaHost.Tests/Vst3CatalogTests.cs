@@ -132,6 +132,38 @@ public class Vst3CatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task Expand_HidesVst2WhenSameVst3Exists()
+    {
+        string ott3 = MakeFile("OTT.vst3");
+        string alter3 = MakeFile("LittleAlterBoy.vst3");
+        string iris3 = MakeFile("iZotope Iris 2.vst3");
+        string broken3 = MakeFile("Broken.vst3");
+        var sc = new FakeScanner
+        {
+            Result = p => Path.GetFileNameWithoutExtension(p) switch
+            {
+                "OTT" => new Vst3ScanResult(true, [new("OTT", "0x1,0x1,0x1,0x1", "Xfer Records")], null),
+                "LittleAlterBoy" => new Vst3ScanResult(true, [new("Little AlterBoy", "0x2,0x2,0x2,0x2", "Soundtoys")], null),
+                "iZotope Iris 2" => new Vst3ScanResult(true, [new("iZotope Iris 2", "0x3,0x3,0x3,0x3", "iZotope, Inc.")], null),
+                _ => new Vst3ScanResult(false, new(), "load failed"),
+            },
+        };
+        PluginFile Vst2(string name) => new(Path.Combine(_dir, name + ".dll"), name, "VST2", _dir);
+        var files = new List<PluginFile>
+        {
+            Vst3(ott3), Vst3(alter3), Vst3(iris3), Vst3(broken3),
+            Vst2("OTT_x64"), Vst2("LittleAlterBoy"), Vst2("iZIris2"), Vst2("iZotope Iris 2"),
+            Vst2("Broken"),     // VST3 が読めなかったので VST2 を残す
+            Vst2("Other Synth"), // VST3 がないので残す
+        };
+
+        var r = await PluginCatalog.ExpandAsync(files, Vst3ClassCache.Load(CachePath), sc.Scan);
+
+        Assert.Equal(["Broken", "Other Synth"], r.Where(p => p.Type == "VST2").Select(p => p.Name).Order().ToArray());
+        Assert.Equal(4, r.Count(p => p.Type == "VST3"));
+    }
+
+    [Fact]
     public void Cache_CorruptFileLoadsEmpty()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);

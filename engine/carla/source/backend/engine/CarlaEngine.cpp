@@ -805,6 +805,7 @@ bool CarlaEngine::addPlugin(const BinaryType btype,
     EnginePluginData& pluginData(pData->plugins[id]);
     pluginData.plugin = plugin;
     carla_zeroFloats(pluginData.peaks, 4);
+    carla_zeroFloats(pluginData.peaksHold, 4);
 
    #ifndef BUILD_BRIDGE_ALTERNATIVE_ARCH
     if (oldPlugin.get() != nullptr)
@@ -910,6 +911,7 @@ bool CarlaEngine::removePlugin(const uint id)
     pData->curPluginCount = 0;
     pData->plugins[0].plugin.reset();
     carla_zeroStruct(pData->plugins[0].peaks);
+    carla_zeroStruct(pData->plugins[0].peaksHold);
 #endif
 
     plugin->prepareForDeletion();
@@ -961,6 +963,7 @@ bool CarlaEngine::removeAllPlugins()
 
         pluginData.plugin.reset();
         carla_zeroStruct(pluginData.peaks);
+        carla_zeroStruct(pluginData.peaksHold);
 
         callback(true, true, ENGINE_CALLBACK_PLUGIN_REMOVED, id, 0, 0, 0, 0.0f, nullptr);
         callback(true, false, ENGINE_CALLBACK_IDLE, 0, 0, 0, 0, 0.0f, nullptr);
@@ -1570,6 +1573,41 @@ float CarlaEngine::getOutputPeak(const uint pluginId, const bool isLeft) const n
     CARLA_SAFE_ASSERT_RETURN(pluginId < pData->curPluginCount, 0.0f);
 
     return pData->plugins[pluginId].peaks[isLeft ? 2 : 3];
+}
+
+bool CarlaEngine::readPeaksHold(const uint pluginId, float out[4]) noexcept
+{
+    if (out == nullptr)
+        return false;
+
+    if (pluginId == MAIN_CARLA_PLUGIN_ID)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            out[i] = pData->rackPeaksHold[i];
+            pData->rackPeaksHold[i] = 0.0f;
+        }
+        return true;
+    }
+
+   #ifndef BUILD_BRIDGE_ALTERNATIVE_ARCH
+    if (pluginId < pData->curPluginCount && pData->plugins != nullptr)
+   #else
+    if (pluginId < pData->curPluginCount)
+   #endif
+    {
+        float* const hold = pData->plugins[pluginId].peaksHold;
+        for (int i = 0; i < 4; ++i)
+        {
+            out[i] = hold[i];
+            hold[i] = 0.0f;
+        }
+        return true;
+    }
+
+    for (int i = 0; i < 4; ++i)
+        out[i] = 0.0f;
+    return false;
 }
 
 // -----------------------------------------------------------------------

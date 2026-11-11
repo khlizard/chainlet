@@ -2295,6 +2295,28 @@ void* carla_embed_custom_ui(CarlaHostHandle handle, uint pluginId, void* ptr)
 
 // --------------------------------------------------------------------------------------------------------------------
 
+const char* carla_get_external_audio_port_name(CarlaHostHandle handle, bool isInput, uint portId)
+{
+    if (handle->engine == nullptr || ! handle->engine->isRunning())
+        return gNullCharPtr;
+
+    const char* const name = handle->engine->getExternalAudioPortName(isInput, portId);
+    return name != nullptr ? name : gNullCharPtr;
+}
+
+bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginId, float* out)
+{
+    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+    {
+        if (out != nullptr)
+            for (int i = 0; i < 4; ++i)
+                out[i] = 0.0f;
+        return false;
+    }
+
+    return handle->engine->readPeaksHold(pluginId, out);
+}
+
 uint32_t carla_get_buffer_size(CarlaHostHandle handle)
 {
     CARLA_SAFE_ASSERT_RETURN(handle->engine != nullptr, 0);

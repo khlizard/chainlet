@@ -922,6 +922,12 @@ public:
     virtual const char* getCurrentDriverName() const noexcept = 0;
 
     /*!
+     * Get the driver-reported name of an external (hardware) audio port, 1-based @a portId.
+     * Returns null if unknown or unsupported by the current driver.
+     */
+    virtual const char* getExternalAudioPortName(bool isInput, uint portId) const noexcept { return nullptr; }
+
+    /*!
      * Add new engine client.
      * @note This function must only be called within a plugin class.
      */
@@ -1128,6 +1134,13 @@ public:
      * Get a plugin's output peak value.
      */
     float getOutputPeak(uint pluginId, bool isLeft) const noexcept;
+
+    /*!
+     * Read and reset the peak values held since the last call.
+     * Order is [inL, inR, outL, outR]. Not locked; races with the RT thread are tolerated.
+     * @return false (and zero-filled out) if out is null or pluginId is invalid.
+     */
+    bool readPeaksHold(uint pluginId, float out[4]) noexcept;
 
     // -------------------------------------------------------------------
     // Callback

@@ -1,6 +1,10 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
+using CarlaHost.Core;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 
 namespace CarlaHost.App;
 
@@ -8,10 +12,74 @@ public partial class MainWindow : Window
 {
     private EngineService? _service;
     private Bridge? _bridge;
+    private string _theme;
 
     public MainWindow()
     {
         InitializeComponent();
+        // 画面が出るまでの背景を、ページの背景色（tokens.css の --bg）に合わせてちらつきを抑える
+        _theme = SettingsStore.Load(SettingsStore.DefaultPath).Theme;
+        ApplyTheme();
+        SourceInitialized += (_, _) => ApplyTheme(); // タイトルバーはウィンドウハンドルができてから
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+    }
+
+    private static bool AppsUseLightTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is not int v || v != 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return true;
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
+
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
+    /// <summary>テーマ（auto / light / dark）を、ウィンドウの背景・タイトルバー・WebView2 の配色に反映する。</summary>
+    private void ApplyTheme()
+    {
+        bool dark = _theme == "dark" || (_theme != "light" && !AppsUseLightTheme());
+        // tokens.css の --bg と同じ色
+        var bg = dark ? System.Drawing.Color.FromArgb(0x12, 0x16, 0x1B) : System.Drawing.Color.FromArgb(0xF3, 0xF3, 0xF3);
+        WebView.DefaultBackgroundColor = bg;
+        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(bg.R, bg.G, bg.B));
+
+        nint hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != 0)
+        {
+            int on = dark ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref on, sizeof(int));
+        }
+
+        // ページ側は prefers-color-scheme で切り替わる
+        if (WebView.CoreWebView2 is { } core)
+        {
+            core.Profile.PreferredColorScheme = _theme switch
+            {
+                "dark" => CoreWebView2PreferredColorScheme.Dark,
+                "light" => CoreWebView2PreferredColorScheme.Light,
+                _ => CoreWebView2PreferredColorScheme.Auto,
+            };
+        }
+    }
+
+    private void OnThemeChanged(string theme)
+    {
+        _theme = theme;
+        ApplyTheme();
+    }
+
+    // 「自動」のとき、Windows の設定変更に追従する
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General && _theme == "auto") Dispatcher.BeginInvoke(ApplyTheme);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -19,8 +87,9 @@ public partial class MainWindow : Window
         try
         {
             _service = new EngineService(Dispatcher);
+            _service.ThemeChanged += OnThemeChanged;
+            StateChanged += (_, _) => { if (_service is { } sv) sv.UiVisible = WindowState != WindowState.Minimized; };
             _bridge = new Bridge(_service, WebView);
-            _service.Start();
         }
         catch (Exception ex)
         {
@@ -29,8 +98,7 @@ public partial class MainWindow : Window
 
         try
         {
-            string userData = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CarlaHostController", "WebView2");
+            string userData = Path.Combine(AppPaths.Local, "WebView2");
             Directory.CreateDirectory(userData);
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
             await WebView.EnsureCoreWebView2Async(env);
@@ -41,13 +109,24 @@ public partial class MainWindow : Window
 #else
             core.Settings.AreDevToolsEnabled = false;
 #endif
+            ApplyTheme();
             _bridge?.Attach(core);
 
             string root = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             if (File.Exists(Path.Combine(root, "index.html")))
             {
-                core.SetVirtualHostNameToFolderMapping("app.local", root, CoreWebView2HostResourceAccessKind.Allow);
-                core.Navigate("https://app.local/index.html");
+                // エンジンの起動（ASIO の準備や前回のプロジェクトのプラグイン読み込み）は時間がかかるので、
+                // 画面を読み込み終えてから始める
+                void OnFirstNavigation(object? s, CoreWebView2NavigationCompletedEventArgs a)
+                {
+                    core.NavigationCompleted -= OnFirstNavigation;
+                    _service?.BeginStart();
+                }
+                core.NavigationCompleted += OnFirstNavigation;
+                // ホスト名は予約ドメイン .example にする（.local だと名前解決を待ってページの表示が約 2 秒遅れた）
+                core.SetVirtualHostNameToFolderMapping("carlahost.example", root, CoreWebView2HostResourceAccessKind.Allow);
+                core.Navigate("https://carlahost.example/index.html");
+                return;
             }
             else
             {
@@ -60,10 +139,12 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, "WebView2 の初期化に失敗しました:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        _service?.BeginStart(); // 画面が出せなくても OSC で使えるようにエンジンは起動する
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _bridge?.Detach();
         _service?.Dispose();
         _service = null;

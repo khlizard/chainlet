@@ -236,15 +236,19 @@ struct EngineNextAction {
 struct EnginePluginData {
     CarlaPluginPtr plugin;
     float peaks[4];
+    float peaksHold[4];
 
     EnginePluginData()
         : plugin(nullptr),
 #ifdef CARLA_PROPER_CPP11_SUPPORT
-          peaks{0.0f, 0.0f, 0.0f, 0.0f} {}
+          peaks{0.0f, 0.0f, 0.0f, 0.0f},
+          peaksHold{0.0f, 0.0f, 0.0f, 0.0f} {}
 #else
-          peaks()
+          peaks(),
+          peaksHold()
     {
         carla_zeroStruct(peaks);
+        carla_zeroStruct(peaksHold);
     }
 #endif
 };
@@ -297,6 +301,7 @@ struct CarlaEngine::ProtectedData {
     float dspLoad;
 #endif
     float peaks[4];
+    float rackPeaksHold[4];
 
     CarlaMutex pluginsToDeleteMutex;
     std::vector<CarlaPluginPtr> pluginsToDelete;

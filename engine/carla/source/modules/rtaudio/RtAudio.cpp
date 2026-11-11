@@ -2758,6 +2758,24 @@ RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
   if ( info.inputChannels > 0 )
     if ( getDefaultInputDevice() == device ) info.isDefaultInput = true;
 
+  // Query the driver-reported channel names (e.g. "Analog 1 (1)").
+  for ( int pass = 0; pass < 2; pass++ ) {
+    const bool isInput = ( pass == 0 );
+    const unsigned int nChannels = isInput ? info.inputChannels : info.outputChannels;
+    std::vector<std::string> &names = isInput ? info.inputChannelNames : info.outputChannelNames;
+    names.clear();
+    for ( unsigned int i=0; i<nChannels; i++ ) {
+      ASIOChannelInfo nameInfo;
+      memset( &nameInfo, 0, sizeof( nameInfo ) );
+      nameInfo.channel = (long) i;
+      nameInfo.isInput = isInput ? ASIOTrue : ASIOFalse;
+      if ( ASIOGetChannelInfo( &nameInfo ) == ASE_OK )
+        names.push_back( std::string( nameInfo.name, strnlen( nameInfo.name, sizeof( nameInfo.name ) ) ) );
+      else
+        names.push_back( std::string() );
+    }
+  }
+
   info.probed = true;
   drivers.removeCurrentDriver();
   return info;

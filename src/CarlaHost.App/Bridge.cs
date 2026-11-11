@@ -86,6 +86,14 @@ public sealed class Bridge
             case "setAudioRouting":
                 return _service.SetAudioRouting(NonNegInt(a, "inputLeft"), NonNegInt(a, "inputRight"),
                     NonNegInt(a, "outputLeft"), NonNegInt(a, "outputRight"));
+            case "setTheme": return _service.SetTheme(Str(a, "theme"));
+            case "getInterfaceInfo": return _service.GetInterfaceInfo();
+            case "setTotalMix":
+            {
+                int send = Int(a, "sendPort"), recv = Int(a, "receivePort");
+                if (send is < 1 or > 65535 || recv is < 1 or > 65535) throw new ArgumentException("ポートは 1〜65535 で指定してください");
+                return await _service.SetTotalMixAsync(Bool(a, "enabled"), Str(a, "host").Trim(), send, recv);
+            }
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
                 return _service.SetPluginFolders(Prop(a, "folders").EnumerateArray().Select(x => x.GetString() ?? ""));

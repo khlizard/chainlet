@@ -126,6 +126,15 @@ internal static partial class CarlaNative
 
     [LibraryImport(Lib)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial nint carla_get_external_audio_port_name(nint handle, [MarshalAs(UnmanagedType.U1)] bool isInput, uint portId);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static unsafe partial bool carla_read_peaks_hold(nint handle, uint pluginId, float* dst);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial uint carla_get_buffer_size(nint handle);
 
     [LibraryImport(Lib)]

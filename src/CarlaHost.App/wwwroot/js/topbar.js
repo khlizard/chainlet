@@ -16,11 +16,14 @@ function renderStatus() {
   const e = store.engine;
   const box = $("#engine-status");
   box.replaceChildren();
-  if (!e) return;
+  if (!e) {
+    box.append(h("span", { class: "run-state" }, "起動中"));
+    return;
+  }
   const lat = latencyMs(e);
   const device = e.device || "既定デバイス";
   const parts = [
-    h("span", { class: "run-state" }, e.running ? "動作中" : "停止中"),
+    h("span", { class: "run-state" }, e.starting ? "起動中" : e.running ? "動作中" : "停止中"),
     h("span", null, e.driver || "ドライバ未設定"),
     h("span", null, device),
   ];

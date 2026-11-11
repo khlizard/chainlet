@@ -135,6 +135,19 @@ public sealed class CarlaEngine : IDisposable
 
     private const uint GroupCarla = 1, GroupDeviceIn = 2, GroupDeviceOut = 3;
 
+    /// <summary>
+    /// ドライバ（ASIO）が返す外部オーディオポートのチャンネル名を、ポート 1..N の順で返す。
+    /// 取得できないポートは空文字列。パッチベイ上のポート名（capture_N / playback_N）は変わらない。
+    /// </summary>
+    public IReadOnlyList<string> GetExternalAudioPortNames(bool isInput)
+    {
+        var count = isInput ? AudioInputCount : AudioOutputCount;
+        var list = new List<string>(count);
+        for (var i = 1; i <= count; i++)
+            list.Add(Str(CarlaNative.carla_get_external_audio_port_name(_handle, isInput, (uint)i)));
+        return list;
+    }
+
     /// <summary>デバイスの音声入力ポート数。</summary>
     public int AudioInputCount { get { lock (_patchLock) return _inputPorts.Count; } }
 
@@ -230,6 +243,30 @@ public sealed class CarlaEngine : IDisposable
     public void Idle() => CarlaNative.carla_engine_idle(_handle);
 
     // ---- プラグイン -----------------------------------------------------------------
+
+    /// <summary>
+    /// 指定プラグインの「前回の読み出し以降の最大ピーク」を取得して内部の保持値をリセットする。
+    /// 値の順は [inL, inR, outL, outR]、線形 0〜1。ポーリング間の取りこぼしがない。
+    /// エンジン未起動・範囲外の pluginId では dst を 0 で埋めて false を返す。
+    /// </summary>
+    /// <exception cref="ArgumentException">dst の長さが 4 未満。</exception>
+    public unsafe bool ReadPeaks(uint pluginId, Span<float> dst)
+    {
+        if (dst.Length < 4) throw new ArgumentException("dst は 4 要素以上必要。", nameof(dst));
+        if (!IsRunning)
+        {
+            dst[..4].Clear();
+            return false;
+        }
+        fixed (float* p = dst)
+            return CarlaNative.carla_read_peaks_hold(_handle, pluginId, p);
+    }
+
+    /// <summary>
+    /// ラック全体（入力・出力）の「前回の読み出し以降の最大ピーク」を取得してリセットする。
+    /// 値の順は [inL, inR, outL, outR]、線形 0〜1。エンジン未起動なら dst を 0 で埋めて false。
+    /// </summary>
+    public bool ReadRackPeaks(Span<float> dst) => ReadPeaks(0xFFFF, dst);
 
     public uint PluginCount => CarlaNative.carla_get_current_plugin_count(_handle);
 

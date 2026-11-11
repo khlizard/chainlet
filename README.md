@@ -1,6 +1,6 @@
-# carla-vst-host-controller
+# Chainlet
 
-VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う、Windows 専用ホストアプリ。
+VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う、Windows 専用のプラグインホスト。プラグインを順に並べて音を通す。
 画面は WebView2（HTML/CSS/JS）、エンジンは Carla の C++ DLL。Carla の OSC 制御をそのまま使える。
 
 ## 必要なもの
@@ -20,18 +20,40 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 初回は vcpkg が liblo を取得・ビルドするため数分かかる。生成物はすべて `build/` に出る。
 
-## 起動
+## インストーラー
+
+[Velopack](https://velopack.io/) で作る。`vpk` が必要（`dotnet tool install -g vpk`。アプリが参照する Velopack パッケージと同じ版にする）。
 
 ```powershell
-./build/dotnet/bin/CarlaHost.App/release_win-x64/CarlaHostController.exe
+./scripts/pack.ps1               # エンジンとアプリをビルドして梱包
+./scripts/pack.ps1 -SkipBuild    # エンジン DLL はビルド済みのものを使う
 ```
 
-- 起動時にエンジンを開始する。ドライバの既定は WASAPI、サンプルレートの既定は 48000Hz（失敗したら 44100Hz）。
+- `build/releases/ChainletApp-win-Setup.exe` ができる。実行すると `%LOCALAPPDATA%\ChainletApp` に入り、デスクトップとスタートメニューに「Chainlet」のショートカットができる。管理者権限は不要。
+- .NET ランタイムは同梱する。VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入れる。
+- 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。
+- コード署名はしていない（初回の実行時に Windows の警告が出る）。
+- アンインストールは Windows の「インストールされているアプリ」から行う。設定（下の「設定」のフォルダ）は残る。
+
+## 起動
+
+ビルドしたものをそのまま動かす場合：
+
+```powershell
+./build/dotnet/bin/CarlaHost.App/release_win-x64/Chainlet.exe
+```
+
+- 画面を表示してからエンジンを開始する（前回のプロジェクトがあれば続けて読み込む。その間は「起動中」と出る）。ドライバの既定は WASAPI、サンプルレートの既定は 48000Hz（失敗したら 44100Hz）。
 - 起動に失敗した場合は画面上部に理由が出る。「オーディオ設定」でドライバ（ASIO / WASAPI / DirectSound）、デバイス、サンプルレート、バッファを変える。
-- 「オーディオ設定」の「入出力チャンネル」で、ラックの入力 L/R と出力 L/R をデバイスのどのチャンネルにつなぐかを選ぶ（既定は入力 1/2・出力 1/2。変更はすぐ反映され、エンジンの起動時とプロジェクトを開いたときにも設定どおりにつなぎ直す）。
-- 「プラグインを追加」で、プラグインフォルダ内の VST3 / CLAP / VST2 を名前で検索して追加する。フォルダは同じ画面で変更できる。
+- 「オーディオ設定」の「入出力チャンネル」で、ラックの入力 L/R と出力 L/R をデバイスのどのチャンネルにつなぐかを選ぶ（ASIO ではドライバが返すチャンネル名も出る。既定は入力 1/2・出力 1/2。変更はすぐ反映され、エンジンの起動時とプロジェクトを開いたときにも設定どおりにつなぎ直す）。
+- RME の機器では、デバイス欄の横の「TotalMix 連携」で TotalMix FX と OSC でつなぐと、TotalMix 上のチャンネル名も並べて出る。TotalMix FX 側は Settings（F3）の OSC タブで、空いているリモートの「In Use」をオンにし、Remote Controller Address を 127.0.0.1、Compatibility を「Global OSC」にして、Port incoming / outgoing をこの画面と同じ値（既定 27004 / 29004）にする。Options の「Enable MIDI / OSC Control」もオンにする。
+- 「プラグインを追加」で、プラグインフォルダ内の VST3 / CLAP / VST2 を名前で検索して追加する。空白で区切った語はすべてを含むものだけを出す（例：`ozone eq`）。フォルダは同じ画面で変更できる。
+- VST2 と VST3 の両方があるプラグインは VST3 だけを出す（名前で照合する。VST3 が読み取れなかったものは VST2 も出す）。
 - VST3 は中身のプラグインを1つずつ一覧に出す（Waves の WaveShell など、1ファイルに複数入っているものも選べる）。初回は各ファイルを別プロセスで読み取るため時間がかかる。結果はキャッシュし、ファイルが変わったときだけ読み直す。
 - ラックは上から下の順に処理される。左端の番号が OSC のプラグイン番号になる。
+- 各行の ON / OFF で、そのプラグインを有効にするかを切り替える。OFF はバイパス（入力をそのまま次へ流す）。
+- 画面上部にラック全体の入力と出力、ラックの各行にそのプラグインの出力の音量ゲージ（L/R、-60〜0 dB）が出る。0 dB に達すると「CLIP」と 2 秒出る。
+- 画面上部の「テーマ」で、自動（Windows の設定に従う）/ ライト / ダークを選ぶ。
 - プロジェクトは Carla 形式（`.carxp`）で保存・読み込みする。
 
 ## OSC
@@ -50,9 +72,11 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 | 場所 | 内容 |
 | --- | --- |
-| `%APPDATA%\CarlaHostController\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存） |
-| `%LOCALAPPDATA%\CarlaHostController\WebView2` | WebView2 のデータ |
-| `%LOCALAPPDATA%\CarlaHostController\vst3-classes.json` | VST3 の中身の一覧（キャッシュ。消すと次回に読み直す） |
+| `%APPDATA%\Chainlet\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、TotalMix 連携、テーマ、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存） |
+| `%LOCALAPPDATA%\Chainlet\WebView2` | WebView2 のデータ |
+| `%LOCALAPPDATA%\Chainlet\vst3-classes.json` | VST3 の中身の一覧（キャッシュ。消すと次回に読み直す） |
+
+旧名（`CarlaHostController`）のフォルダが残っている場合は、初回の起動時に `Chainlet` へ名前を変えて引き継ぐ。
 
 ## テスト
 
@@ -60,7 +84,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 ./scripts/test.ps1
 ```
 
-Dummy ドライバでエンジンを起動し、内蔵プラグインのパラメータ操作、OSC での値変更、プロジェクトの保存・読み込み、プラグインフォルダの走査、設定ファイルの読み書きを確認する。音声デバイスは不要。
+Dummy ドライバでエンジンを起動し、内蔵プラグインのパラメータ操作、OSC での値変更、プロジェクトの保存・読み込み、プラグインフォルダの走査、設定ファイルの読み書き、TotalMix FX との OSC のやりとり（テスト内の偽 TotalMix を使う）を確認する。音声デバイスは不要。
 
 ## 構成
 
@@ -69,10 +93,10 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 | `engine/carla/` | Carla のソース（`git subtree --squash` で取り込み、Windows 向けに改変） |
 | `engine/vcpkg.json` | エンジンの依存ライブラリ（liblo, pkgconf） |
 | `src/CarlaHost.Interop/` | エンジン DLL の C# ラッパー |
-| `src/CarlaHost.Core/` | 設定とプラグインフォルダ走査（WPF 非依存） |
+| `src/CarlaHost.Core/` | 設定、プラグインフォルダ走査、TotalMix FX の OSC クライアント（WPF 非依存） |
 | `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、C# との通信仕様は `BRIDGE.md` |
 | `tests/CarlaHost.Tests/` | xUnit テスト |
-| `scripts/` | ビルド・テストのスクリプト |
+| `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |
 | `DESIGN.md` | 画面の見た目の決定事項 |
 
 ## Carla からの主な変更点
@@ -81,8 +105,12 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 - MSVC でビルドできるよう、OSC と RtAudio の可変長配列を置き換え
 - `CARLA_USE_OSC=ON` で liblo を有効化
 - DirectSound のデバイス名を UTF-8 に変換（日本語名の文字化け対策）
+- RtAudio の ASIO でチャンネル名（ドライバが返す名前）を取得し、C API `carla_get_external_audio_port_name` で返す
+- ラック全体と各プラグインのピーク値を「前回読んでからの最大値」で保持し、C API `carla_read_peaks_hold` で返す（音量ゲージ用）
 - VST3 で label（クラス名またはクラス ID）を見て読み込むプラグインを選ぶ（本家は常にファイル内の最初のプラグインを読み込む）
 - ラック入力 L の接続先チャンネルが1つずれる不具合を修正
+- VST3 / VST2 のプラグイン画面を閉じたら、画面を切り離してウィンドウを破棄する（本家は隠すだけで、閉じた後もプラグインが描画を続けて GPU を使う）
+- ラックで無効（active = 0）のプラグインは、入力をそのまま出力へ流す（本家は無音になり、後段にも音が届かない）
 - Windows の VST3 で `InitDll` / `ExitDll` を任意にする（iZotope など `GetPluginFactory` だけのプラグインを読み込めるようにする）
 - lilv 関連のシンボリックリンクを実ファイルに置き換え
 

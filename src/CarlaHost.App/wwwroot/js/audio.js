@@ -1,8 +1,9 @@
 import { request } from "./bridge.js";
 import { $ } from "./dom.js";
 import { icon } from "./icons.js";
-import { store, setEngine } from "./store.js";
+import { store, setEngine, on } from "./store.js";
 import { run } from "./actions.js";
+import { openTotalMix } from "./totalmix.js";
 
 let drivers = [];
 let ready = false;
@@ -39,21 +40,33 @@ async function loadInfo(rate, buffer) {
 }
 
 const ROUTING = [
-  ["#au-in-l", "inputLeft", "inputChannels"],
-  ["#au-in-r", "inputRight", "inputChannels"],
-  ["#au-out-l", "outputLeft", "outputChannels"],
-  ["#au-out-r", "outputRight", "outputChannels"],
+  ["#au-in-l", "inputLeft", "input"],
+  ["#au-in-r", "inputRight", "input"],
+  ["#au-out-l", "outputLeft", "output"],
+  ["#au-out-r", "outputRight", "output"],
 ];
+
+// 「3: Analog 3」のように番号とドライバのチャンネル名を出す。TotalMix の名前が別にあれば「 — 名前」を足す。
+// ASIO の出力は TotalMix の Playback（再生）チャンネルに当たる
+function channelLabel(kind, i) {
+  const e = store.engine || {};
+  const driverName = (kind === "input" ? e.inputChannelNames : e.outputChannelNames)?.[i - 1] || "";
+  const tm = store.interfaceInfo;
+  const tmName = ((kind === "input" ? tm?.inputs : tm?.playbacks) || [])[i - 1] || "";
+  let label = driverName ? `${i}: ${driverName}` : String(i);
+  if (tmName && tmName !== driverName) label += ` — ${tmName}`;
+  return label;
+}
 
 function fillRouting() {
   const s = store.settings || {};
   const e = store.engine || {};
   const running = !!e.running;
-  for (const [sel, key, countKey] of ROUTING) {
-    const n = running ? e[countKey] || 0 : 0;
+  for (const [sel, key, kind] of ROUTING) {
+    const n = running ? e[kind === "input" ? "inputChannels" : "outputChannels"] || 0 : 0;
     const cur = s[key] ?? 0;
     const opts = [{ value: "0", label: "なし" }];
-    for (let i = 1; i <= n; i++) opts.push({ value: String(i), label: String(i) });
+    for (let i = 1; i <= n; i++) opts.push({ value: String(i), label: channelLabel(kind, i) });
     if (cur > n) opts.push({ value: String(cur), label: `${cur}（このデバイスにはありません）` });
     fill($(sel), opts, String(cur));
     $(sel).disabled = !running;
@@ -93,6 +106,8 @@ function init() {
   $("#au-device").addEventListener("change", () => loadInfo($("#au-rate").value || null, $("#au-buffer").value || null));
   $("#au-osc").addEventListener("change", syncOsc);
   for (const [sel] of ROUTING) $(sel).addEventListener("change", applyRouting);
+  $("#au-totalmix").addEventListener("click", openTotalMix);
+  on("interface", () => { if ($("#audio-dialog").open) fillRouting(); });
   $("#audio-form").addEventListener("submit", apply);
 }
 

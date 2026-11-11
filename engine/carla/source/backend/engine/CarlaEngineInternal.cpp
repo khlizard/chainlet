@@ -410,9 +410,11 @@ CarlaEngine::ProtectedData::ProtectedData(CarlaEngine* const engine)
       time(timeInfo, options.transportMode),
       nextAction()
 {
+    carla_zeroFloats(rackPeaksHold, 4);
 #ifdef BUILD_BRIDGE_ALTERNATIVE_ARCH
     plugins[0].plugin = nullptr;
     carla_zeroStructs(plugins[0].peaks, 1);
+    carla_zeroStruct(plugins[0].peaksHold);
 #endif
 }
 
@@ -501,6 +503,7 @@ bool CarlaEngine::ProtectedData::init(const char* const clientName)
 
 #ifndef BUILD_BRIDGE_ALTERNATIVE_ARCH
     plugins = new EnginePluginData[maxPluginNumber];
+    carla_zeroFloats(rackPeaksHold, 4);
     xruns = 0;
     dspLoad = 0.0f;
 #endif
@@ -527,6 +530,8 @@ void CarlaEngine::ProtectedData::close()
 #if defined(HAVE_LIBLO) && !defined(BUILD_BRIDGE)
     osc.close();
 #endif
+
+    carla_zeroFloats(rackPeaksHold, 4);
 
     aboutToClose    = false;
     curPluginCount  = 0;
@@ -609,6 +614,7 @@ void CarlaEngine::ProtectedData::doPluginRemove(const uint pluginId) noexcept
 
         plugins[i].plugin = plugin;
         carla_zeroStruct(plugins[i].peaks);
+        carla_zeroStruct(plugins[i].peaksHold);
     }
 
     const uint id = curPluginCount;
@@ -616,6 +622,7 @@ void CarlaEngine::ProtectedData::doPluginRemove(const uint pluginId) noexcept
     // reset last plugin (now removed)
     plugins[id].plugin.reset();
     carla_zeroFloats(plugins[id].peaks, 4);
+    carla_zeroFloats(plugins[id].peaksHold, 4);
 }
 
 void CarlaEngine::ProtectedData::doPluginsSwitch(const uint idA, const uint idB) noexcept

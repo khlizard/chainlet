@@ -3,18 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Carla Host Controller</title>
+  <title>Chainlet</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="topbar" id="topbar">
-    <h1 class="app-name">Carla Host Controller</h1>
+    <h1 class="app-name">Chainlet</h1>
     <div class="engine-status" id="engine-status"></div>
+    <div class="io-meters" id="io-meters">
+      <span class="io-meter"><span>入力</span><span class="meter" data-meter="in" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
+      <span class="io-meter"><span>出力</span><span class="meter" data-meter="out" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
+    </div>
     <button type="button" class="btn" id="osc-status"></button>
     <span class="project-name" id="project-name"></span>
     <div class="topbar-actions" id="topbar-actions"></div>
+    <select id="theme-select" aria-label="テーマ">
+      <option value="auto">テーマ: 自動</option>
+      <option value="light">テーマ: ライト</option>
+      <option value="dark">テーマ: ダーク</option>
+    </select>
   </header>
 
   <div class="error-bar" id="error-bar" role="alert" hidden>
@@ -38,7 +47,7 @@
     </div>
     <div class="dialog-body">
       <div class="field">
-        <label for="add-search">名前で絞り込み</label>
+        <label for="add-search">名前で絞り込み（空白で区切るとすべての語を含むものだけ）</label>
         <input type="search" id="add-search" autocomplete="off">
       </div>
       <div class="add-actions">
@@ -68,7 +77,10 @@
           </div>
           <div class="field">
             <label for="au-device">デバイス</label>
-            <select id="au-device"></select>
+            <div class="select-with-button">
+              <select id="au-device"></select>
+              <button type="button" class="btn" id="au-totalmix">TotalMix 連携</button>
+            </div>
           </div>
           <div class="field-row">
             <div class="field">
@@ -128,6 +140,53 @@
       <div class="dialog-foot">
         <p class="form-error" id="audio-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary" id="audio-apply">適用</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="tm-dialog" aria-labelledby="tm-h">
+    <form id="tm-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="tm-h">TotalMix FX 連携</h2>
+        <button type="button" class="btn btn-icon" id="tm-close" aria-label="閉じる"></button>
+      </div>
+      <div class="dialog-body">
+        <fieldset class="field-stack" id="tm-fields">
+          <legend class="visually-hidden">TotalMix FX 連携</legend>
+          <p class="muted">RME の TotalMix FX から OSC でチャンネル名を受け取り、入出力チャンネルの選択肢に並べて表示します。</p>
+          <div class="field check-field">
+            <input type="checkbox" id="tm-enabled">
+            <label for="tm-enabled">TotalMix FX と連携する</label>
+          </div>
+          <div class="field">
+            <label for="tm-host">TotalMix FX が動いている PC（同じ PC なら 127.0.0.1）</label>
+            <input type="text" id="tm-host" autocomplete="off" required>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="tm-send">TotalMix の Port incoming</label>
+              <input type="number" id="tm-send" min="1" max="65535" step="1" required>
+            </div>
+            <div class="field">
+              <label for="tm-recv">TotalMix の Port outgoing</label>
+              <input type="number" id="tm-recv" min="1" max="65535" step="1" required>
+            </div>
+          </div>
+          <div class="field-group" role="group" aria-labelledby="tm-howto-h">
+            <h3 id="tm-howto-h">TotalMix FX 側の設定</h3>
+            <ol class="steps">
+              <li>Options メニューの「Enable MIDI / OSC Control」をオンにする</li>
+              <li>Settings（F3）の OSC タブで空いているリモートを選び、「In Use」をオンにする</li>
+              <li>Remote Controller Address をこのアプリの PC の IP（同じ PC なら 127.0.0.1）にする</li>
+              <li>Port incoming と Port outgoing を上の欄と同じ値にし、Compatibility を「Global OSC」にする</li>
+            </ol>
+          </div>
+          <p id="tm-status" role="status"></p>
+        </fieldset>
+      </div>
+      <div class="dialog-foot">
+        <p class="form-error" id="tm-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary" id="tm-apply">保存して接続</button>
       </div>
     </form>
   </dialog>

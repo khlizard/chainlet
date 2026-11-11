@@ -151,20 +151,60 @@ public static class PluginCatalog
         }
 
         var list = new List<PluginFile>();
+        var vst3Keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var f in files)
         {
             if (f.Type == "VST3" && results.TryGetValue(f.Path, out var r) && r.Ok && r.Classes.Count > 0)
             {
                 foreach (var c in r.Classes)
+                {
                     list.Add(new PluginFile(f.Path, c.Name, "VST3", f.Folder, c.ClassId, string.IsNullOrEmpty(c.Vendor) ? null : c.Vendor));
+                    AddVst3Keys(vst3Keys, Path.GetFileNameWithoutExtension(f.Path), c.Vendor);
+                    AddVst3Keys(vst3Keys, c.Name, c.Vendor);
+                }
             }
             else list.Add(f);
         }
+        // 同じプラグインの VST2 版は出さない（VST3 が読めたものだけが対象）
+        list.RemoveAll(p => p.Type == "VST2" && Vst2Keys(p.Name).Any(vst3Keys.Contains));
         list.Sort((a, b) =>
         {
             int c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             return c != 0 ? c : string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase);
         });
         return list;
+    }
+
+    // 名前の照合用キー。英数字の語だけを小文字でつなぎ、ビット数や形式を表す語（x64, 64, vst, vst3 など）は除く。
+    // 例："OTT_x64" → "ott"、"Little AlterBoy" → "littlealterboy"、"WaveShell1-VST3 14.12_x64" → "waveshell11412"
+    private static readonly HashSet<string> IgnoredWords = new(StringComparer.Ordinal) { "x64", "x86", "64", "32", "vst", "vst2", "vst3" };
+
+    private static string NameKey(string name)
+    {
+        var words = System.Text.RegularExpressions.Regex.Split(name.ToLowerInvariant(), "[^a-z0-9]+")
+            .Where(w => w.Length > 0 && !IgnoredWords.Contains(w));
+        return string.Concat(words);
+    }
+
+    private static void AddVst3Keys(HashSet<string> keys, string name, string? vendor)
+    {
+        string k = NameKey(name);
+        if (k.Length == 0) return;
+        keys.Add(k);
+        // "iZotope Iris 2" のようにメーカー名で始まるものは、メーカー名を除いた形でも照合する
+        if (string.IsNullOrEmpty(vendor)) return;
+        string full = NameKey(vendor);
+        string first = NameKey(vendor.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "");
+        foreach (var v in new[] { full, first })
+            if (v.Length > 0 && k.Length > v.Length && k.StartsWith(v, StringComparison.Ordinal)) keys.Add(k[v.Length..]);
+    }
+
+    private static IEnumerable<string> Vst2Keys(string name)
+    {
+        string k = NameKey(name);
+        if (k.Length == 0) yield break;
+        yield return k;
+        // iZotope の VST2 はファイル名が "iZIris2" のように "iZ" で始まる
+        if (k.Length > 2 && k.StartsWith("iz", StringComparison.Ordinal)) yield return k[2..];
     }
 }

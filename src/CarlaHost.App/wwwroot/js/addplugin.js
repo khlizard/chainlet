@@ -21,10 +21,12 @@ function renderList() {
     box.append(h("p", { class: "list-note", role: "status" }, "プラグインを検索中…（初回は VST3 の中身を読み取るため時間がかかります）"));
     return;
   }
-  const q = $("#add-search").value.trim().toLowerCase();
-  const shown = files.filter((f) => !q || f.name.toLowerCase().includes(q)
-    || (f.vendor || "").toLowerCase().includes(q)
-    || (f.path.split(/[\\/]/).pop() || "").toLowerCase().includes(q));
+  // 空白（全角を含む）で区切った語をすべて含むものを出す。各語は名前・メーカー・ファイル名のどれかに含まれればよい
+  const terms = $("#add-search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = files.filter((f) => {
+    const text = [f.name, f.vendor || "", f.path.split(/[\\/]/).pop() || ""].join("\n").toLowerCase();
+    return terms.every((t) => text.includes(t));
+  });
   if (!files.length) {
     box.append(h("p", { class: "list-note" }, "プラグインが見つかりません。下のフォルダ設定で検索先を追加してください。"));
     return;

@@ -91,4 +91,77 @@ public class CoreTests : IDisposable
         var s = SettingsStore.Load(path);
         Assert.Equal((3, 0, 5, 6), (s.InputLeft, s.InputRight, s.OutputLeft, s.OutputRight));
     }
+
+    [Fact]
+    public void Settings_TotalMixMissingKey_LoadsDefaults()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{ \"driver\": \"ASIO\" }");
+        var s = SettingsStore.Load(path);
+        Assert.False(s.TotalMix.Enabled);
+        Assert.Equal("127.0.0.1", s.TotalMix.Host);
+        Assert.Equal(27004, s.TotalMix.SendPort);
+        Assert.Equal(29004, s.TotalMix.ReceivePort);
+    }
+
+    [Fact]
+    public void Settings_TotalMixRoundTrip_KeepsValues()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        SettingsStore.Save(path, new AppSettings { TotalMix = new TotalMixSettings { Enabled = true, Host = "localhost", SendPort = 1111, ReceivePort = 2222 } });
+        var s = SettingsStore.Load(path);
+        Assert.True(s.TotalMix.Enabled);
+        Assert.Equal("localhost", s.TotalMix.Host);
+        Assert.Equal((1111, 2222), (s.TotalMix.SendPort, s.TotalMix.ReceivePort));
+    }
+
+    [Theory]
+    [InlineData("{ \"driver\": \"ASIO\" }", "auto")]
+    [InlineData("{ \"theme\": \"dark\" }", "dark")]
+    [InlineData("{ \"theme\": \"light\" }", "light")]
+    [InlineData("{ \"theme\": \"neon\" }", "auto")]
+    [InlineData("{ \"theme\": null }", "auto")]
+    public void Settings_Theme_LoadsKnownValuesOnly(string json, string expected)
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, json);
+        Assert.Equal(expected, SettingsStore.Load(path).Theme);
+    }
+
+    [Fact]
+    public void Settings_ThemeRoundTrip_KeepsValue()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        SettingsStore.Save(path, new AppSettings { Theme = "dark" });
+        Assert.Equal("dark", SettingsStore.Load(path).Theme);
+    }
+
+    [Fact]
+    public void AppPaths_MovesOldFolderOnce()
+    {
+        string root = Path.Combine(_dir, "paths");
+        string old = Path.Combine(root, AppPaths.OldAppName);
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "settings.json"), "{}");
+
+        string dir = AppPaths.Resolve(root);
+        Assert.Equal(Path.Combine(root, AppPaths.AppName), dir);
+        Assert.True(File.Exists(Path.Combine(dir, "settings.json")));
+        Assert.False(Directory.Exists(old));
+
+        // 新しいフォルダがすでにあれば、旧フォルダには触らない
+        Directory.CreateDirectory(old);
+        Assert.Equal(dir, AppPaths.Resolve(root));
+        Assert.True(Directory.Exists(old));
+    }
+
+    [Fact]
+    public void AppPaths_NoFolders_ReturnsNewPathWithoutCreating()
+    {
+        string root = Path.Combine(_dir, "empty");
+        Directory.CreateDirectory(root);
+        string dir = AppPaths.Resolve(root);
+        Assert.Equal(Path.Combine(root, AppPaths.AppName), dir);
+        Assert.False(Directory.Exists(dir));
+    }
 }

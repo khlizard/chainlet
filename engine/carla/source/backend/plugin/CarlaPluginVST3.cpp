@@ -1241,6 +1241,8 @@ public:
             if (! fUI.isEmbed)
                 showCustomUI(false);
 
+            destroyHiddenUI();
+
             if (fUI.isAttached)
             {
                 fUI.isAttached = false;
@@ -1634,6 +1636,9 @@ public:
 
         if (yesNo)
         {
+            // re-opened before the hidden window was torn down, keep using it
+            fUI.pendingDestroy = false;
+
             String uiTitle;
 
             if (pData->uiTitle.isNotEmpty())
@@ -1752,7 +1757,15 @@ public:
             fUI.isVisible = false;
 
             if (fUI.window != nullptr)
+            {
                 fUI.window->hide();
+
+                // A hidden but still attached view keeps rendering (plugins using GPU drawing keep
+                // the GPU busy), so detach it. This can be called from inside the window's own
+                // idle/close handling, so the teardown is deferred to uiIdle().
+                if (! fUI.isEmbed)
+                    fUI.pendingDestroy = true;
+            }
 
             if (fUI.isEmbed)
             {
@@ -1764,6 +1777,32 @@ public:
         }
 
         runIdleCallbacksAsNeeded(true);
+    }
+
+    // Detach the view from a hidden (non-embed) window and delete the window.
+    // The next showCustomUI(true) creates a new window and attaches the view again.
+    void destroyHiddenUI()
+    {
+        if (! fUI.pendingDestroy)
+            return;
+
+        fUI.pendingDestroy = false;
+
+        if (fUI.window == nullptr || fUI.isVisible || fUI.isEmbed)
+            return;
+
+        fUI.isResizingFromHost = fUI.isResizingFromInit = fUI.isResizingFromPlugin = false;
+
+        if (fV3.view != nullptr)
+        {
+            try {
+                v3_cpp_obj(fV3.view)->set_frame(fV3.view, nullptr);
+                v3_cpp_obj(fV3.view)->removed(fV3.view);
+            } CARLA_SAFE_EXCEPTION("destroyHiddenUI");
+        }
+
+        delete fUI.window;
+        fUI.window = nullptr;
     }
 
     void* embedCustomUI(void* const ptr) override
@@ -1921,6 +1960,8 @@ public:
        #ifdef V3_VIEW_PLATFORM_TYPE_NATIVE
         if (fUI.window != nullptr)
             fUI.window->idle();
+
+        destroyHiddenUI();
 
         if (fUI.isResizingFromHost)
         {
@@ -4353,6 +4394,7 @@ private:
         bool isResizingFromInit;
         bool isResizingFromPlugin;
         bool isVisible;
+        bool pendingDestroy;
         uint32_t width, height;
         CarlaPluginUI* window;
 
@@ -4363,6 +4405,7 @@ private:
               isResizingFromInit(false),
               isResizingFromPlugin(false),
               isVisible(false),
+              pendingDestroy(false),
               width(0),
               height(0),
               window(nullptr) {}

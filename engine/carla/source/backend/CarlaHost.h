@@ -915,6 +915,15 @@ CARLA_API_EXPORT float carla_get_input_peak_value(CarlaHostHandle handle, uint p
 CARLA_API_EXPORT float carla_get_output_peak_value(CarlaHostHandle handle, uint pluginId, bool isLeft);
 
 /*!
+ * Read and reset the peak values held since the previous call (no dropped peaks between polls).
+ * Values are linear 0..1 in the order [inL, inR, outL, outR].
+ * @param pluginId Plugin, or MAIN_CARLA_PLUGIN_ID for the whole rack
+ * @param out      Pointer to a float[4] that receives the values
+ * @return false if the engine is not running, pluginId is invalid or out is null (out is zero-filled when non-null)
+ */
+CARLA_API_EXPORT bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginId, float* out);
+
+/*!
  * Render a plugin's inline display.
  * @param pluginId Plugin
  */
@@ -1124,6 +1133,12 @@ CARLA_API_EXPORT uint32_t carla_get_buffer_size(CarlaHostHandle handle);
  * Get the current engine sample rate.
  */
 CARLA_API_EXPORT double carla_get_sample_rate(CarlaHostHandle handle);
+
+/*!
+ * Get the driver-reported name of an external audio port (1-based @a portId).
+ * Returns an empty string if unknown. The pointer is valid until the engine is closed.
+ */
+CARLA_API_EXPORT const char* carla_get_external_audio_port_name(CarlaHostHandle handle, bool isInput, uint portId);
 
 /*!
  * Get the last error.

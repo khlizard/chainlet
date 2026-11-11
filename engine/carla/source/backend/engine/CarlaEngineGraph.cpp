@@ -1059,7 +1059,18 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
         // process
         plugin->initBuffers();
         plugin->process(inBuf, outBuf, cvBuf, cvBuf, frames);
+
+        // an inactive plugin outputs silence, pass its input through instead (bypass)
+        const bool bypassed = oldAudioInCount > 0
+                           && plugin->getInternalParameterValue(PARAMETER_ACTIVE) < 0.5f;
+
         plugin->unlock();
+
+        if (bypassed)
+        {
+            carla_copyFloats(outBufReal[0], inBuf0, frames);
+            carla_copyFloats(outBufReal[1], inBuf1, frames);
+        }
 
         // if plugin has no audio inputs, add input buffer
         if (oldAudioInCount == 0)
@@ -1069,7 +1080,7 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
         }
 
         // if plugin only has 1 output, copy it to the 2nd
-        if (oldAudioOutCount == 1)
+        if (oldAudioOutCount == 1 && ! bypassed)
         {
             carla_copyFloats(outBufReal[1], outBufReal[0], frames);
         }
@@ -1098,6 +1109,12 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
             {
                 pluginData.peaks[2] = 0.0f;
                 pluginData.peaks[3] = 0.0f;
+            }
+
+            for (int k = 0; k < 4; ++k)
+            {
+                if (pluginData.peaks[k] > pluginData.peaksHold[k])
+                    pluginData.peaksHold[k] = pluginData.peaks[k];
             }
         }
 
@@ -1169,6 +1186,22 @@ void RackGraph::processHelper(CarlaEngine::ProtectedData* const data, const floa
 
     // process
     process(data, const_cast<const float**>(audioBuffers.inBuf), audioBuffers.outBuf, frames);
+
+    // accumulate rack-level peak hold values (inL, inR, outL, outR)
+    {
+        const float rackPeaks[4] = {
+            carla_findMaxNormalizedFloat(audioBuffers.inBuf[0], frames),
+            carla_findMaxNormalizedFloat(audioBuffers.inBuf[1], frames),
+            carla_findMaxNormalizedFloat(audioBuffers.outBuf[0], frames),
+            carla_findMaxNormalizedFloat(audioBuffers.outBuf[1], frames)
+        };
+
+        for (int k = 0; k < 4; ++k)
+        {
+            if (rackPeaks[k] > data->rackPeaksHold[k])
+                data->rackPeaksHold[k] = rackPeaks[k];
+        }
+    }
 
     // connect output buffers
     if (audioBuffers.connectedOut1.count() != 0)

@@ -151,6 +151,40 @@ public class EngineTests
     }
 
     [Fact]
+    public void ReadRackPeaks_NoPlugins_ReturnsZeros()
+    {
+        using var engine = StartDummy();
+        var peaks = new float[4] { 9, 9, 9, 9 };
+        Assert.True(engine.ReadRackPeaks(peaks));
+        Assert.All(peaks, v => Assert.Equal(0f, v));
+    }
+
+    [Fact]
+    public void ReadPeaks_PluginAndOutOfRange()
+    {
+        using var engine = StartDummy();
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        var peaks = new float[4] { 9, 9, 9, 9 };
+        Assert.True(engine.ReadPeaks(0, peaks));
+        Assert.All(peaks, v => Assert.Equal(0f, v));
+        Assert.False(engine.ReadPeaks(5, peaks));
+        Assert.Throws<ArgumentException>(() => engine.ReadPeaks(0, new float[3]));
+    }
+
+    [Fact]
+    public void ReadRackPeaks_NotRunning_ReturnsFalse()
+    {
+        using var engine = new CarlaEngine();
+        var peaks = new float[4] { 9, 9, 9, 9 };
+        Assert.False(engine.ReadRackPeaks(peaks));
+        Assert.All(peaks, v => Assert.Equal(0f, v));
+
+        using var started = StartDummy();
+        Assert.True(started.Stop(), started.LastError);
+        Assert.False(started.ReadRackPeaks(peaks));
+    }
+
+    [Fact]
     public void SetRackAudioRouting_SkipsChannelsBeyondCount()
     {
         using var engine = StartDummy();

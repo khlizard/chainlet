@@ -3,6 +3,7 @@ import { icon } from "./icons.js";
 import { store, on, emit, select } from "./store.js";
 import { movePlugin, removePlugin, setActive, showUi } from "./actions.js";
 import { openAdd } from "./addplugin.js";
+import { meterEl } from "./meters.js";
 
 function addButton() {
   return h("button", { type: "button", class: "btn btn-primary", onclick: openAdd }, icon("plus"), "プラグインを追加");
@@ -18,10 +19,9 @@ function row(p, index, count) {
   },
   h("span", { class: "rack-main" },
     h("span", { class: "rack-index num" }, p.id),
-    h("span", { class: "rack-name" }, p.name)),
-  h("span", { class: "rack-sub" },
+    h("span", { class: "rack-name" }, p.name),
     h("span", { class: "tag" }, p.type),
-    p.maker ? h("span", { class: "wrap" }, p.maker) : null));
+    p.maker ? h("span", { class: "rack-maker" }, p.maker) : null));
 
   const actions = h("div", { class: "rack-actions" });
   if (store.confirmRemoveId === p.id) {
@@ -49,7 +49,8 @@ function row(p, index, count) {
       iconButton("trash-2", `${p.name} を削除`, () => { store.confirmRemoveId = p.id; store.pendingFocus = fk("rm-go"); emit("pluginState"); }, { "data-fk": fk("rm") }),
     );
   }
-  return h("li", { class: selected ? "selected" : null }, selectBtn, actions);
+  const meter = meterEl(`p:${p.id}`);
+  return h("li", { class: selected ? "selected" : null }, selectBtn, actions, meter);
 }
 
 function render() {
@@ -65,6 +66,9 @@ function render() {
     root.append(h("ol", { class: "rack-list", "aria-label": "上から下の順に処理されます" },
       plugins.map((p, i) => row(p, i, plugins.length))));
     root.append(h("div", { class: "rack-footer" }, addButton()));
+  } else if (!store.engine || store.engine.starting) {
+    root.append(h("div", { class: "empty" },
+      h("p", { role: "status" }, "エンジンを起動しています。前回のプロジェクトがあれば、続けてプラグインを読み込みます。")));
   } else {
     root.append(h("div", { class: "empty" },
       h("p", null, "プラグインがありません。追加するとここに信号の流れ順に並びます。"),
@@ -83,6 +87,7 @@ function render() {
 
 export function initRack() {
   on("plugins", render);
+  on("engine", render);
   on("selection", render);
   on("pluginState", render);
   render();

@@ -52,6 +52,7 @@ export function createMock(emit) {
     pluginFolders: ["C:\\Program Files\\Common Files\\VST3", "C:\\Program Files\\Common Files\\CLAP"],
     lastProject: null,
     inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
+    theme: "auto",
   };
   let projectPath = null;
   let lastError = null;
@@ -72,6 +73,19 @@ export function createMock(emit) {
   }
   renumber();
 
+  const totalMix = { enabled: false, host: "127.0.0.1", sendPort: 27004, receivePort: 29004 };
+  function tmInfo() {
+    const on = totalMix.enabled;
+    return {
+      ...totalMix,
+      status: on ? "connected" : "off",
+      error: null,
+      device: on ? "Fireface Mock (1)" : null,
+      inputs: on ? ["Mic Vocal", "AN 2", "AN 3", "AN 4"] : [],
+      playbacks: on ? ["Main L", "Main R"] : [],
+    };
+  }
+
   function engine() {
     const on = settings.oscEnabled;
     return {
@@ -86,6 +100,9 @@ export function createMock(emit) {
       lastError,
       inputChannels: running ? 8 : 0,
       outputChannels: running ? 8 : 0,
+      starting: false,
+      inputChannelNames: running ? ["Analog 1", "Analog 2", "Analog 3", "Analog 4", "SPDIF L", "SPDIF R", "ADAT 1", "ADAT 2"] : [],
+      outputChannelNames: running ? ["Analog 1", "Analog 2", "Analog 3", "Analog 4", "Phones L", "Phones R", "ADAT 1", "ADAT 2"] : [],
     };
   }
 
@@ -109,7 +126,13 @@ export function createMock(emit) {
   });
 
   const commands = {
-    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list() }),
+    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), interfaceInfo: tmInfo() }),
+    getInterfaceInfo: () => tmInfo(),
+    setTotalMix: ({ enabled, host, sendPort, receivePort }) => {
+      Object.assign(totalMix, { enabled, host, sendPort, receivePort });
+      return tmInfo();
+    },
+    setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
     listDrivers: () => clone(drivers),
     getDeviceInfo: ({ driverIndex }) => {
       if (driverIndex === 2) return { bufferSizes: [64, 128, 256], sampleRates: [44100, 48000] };
@@ -167,6 +190,18 @@ export function createMock(emit) {
     openProject: () => { projectPath = "D:\\Projects\\opened.carxp"; plugins = [makeReverb(), makeEq()]; return { engine: engine(), plugins: list() }; },
     newProject: () => { plugins = []; projectPath = null; return list(); },
   };
+
+  // 音量ゲージ用の擬似的な値（約 25 回/秒）
+  let phase = 0;
+  setInterval(() => {
+    if (!running) return;
+    phase += 0.12;
+    const v = (k) => Math.abs(Math.sin(phase + k)) * 0.6 + 0.05;
+    emit("levels", {
+      rack: [v(0), v(0.3), v(1), v(1.3)],
+      plugins: plugins.map((p, i) => (p.active ? [v(i + 2), v(i + 2.3)] : [0, 0])),
+    });
+  }, 40);
 
   return {
     async handle(msg) {

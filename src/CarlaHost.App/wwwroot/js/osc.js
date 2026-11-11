@@ -30,7 +30,7 @@ export function oscLine(text, label = "OSC アドレスをコピー") {
 
 const METHODS = [
   ["set_parameter_value i f", "パラメータ番号、実値（正規化値ではない）"],
-  ["set_active i", "0 または 1"],
+  ["set_active i", "0（バイパス）または 1"],
   ["set_volume f", "0〜1.27"],
   ["set_drywet f", "0〜1"],
   ["note_on i i i", "チャンネル、ノート、ベロシティ"],

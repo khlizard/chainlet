@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace CarlaHost.Core;
 
-/// <summary>%APPDATA%\CarlaHostController\settings.json の内容（BRIDGE.md の Settings）。</summary>
+/// <summary>%APPDATA%\Chainlet\settings.json の内容（BRIDGE.md の Settings）。</summary>
 public sealed class AppSettings
 {
     public string Driver { get; set; } = "";
@@ -21,6 +21,13 @@ public sealed class AppSettings
     public int InputRight { get; set; } = 2;
     public int OutputLeft { get; set; } = 1;
     public int OutputRight { get; set; } = 2;
+    /// <summary>RME TotalMix FX の Global OSC 連携（チャンネル名取得）。</summary>
+    public TotalMixSettings TotalMix { get; set; } = new();
+    /// <summary>画面のテーマ。"auto"（Windows の設定に従う）/ "light" / "dark"。</summary>
+    public string Theme { get; set; } = "auto";
+
+    /// <summary>テーマの値を "auto" / "light" / "dark" のどれかに直す（それ以外は "auto"）。</summary>
+    public static string NormalizeTheme(string? theme) => theme is "light" or "dark" ? theme : "auto";
 
     public static List<string> DefaultPluginFolders() =>
         new[]
@@ -32,6 +39,15 @@ public sealed class AppSettings
         }.Where(Directory.Exists).ToList();
 }
 
+/// <summary>TotalMix FX Global OSC の接続設定。</summary>
+public sealed class TotalMixSettings
+{
+    public bool Enabled { get; set; } = false;
+    public string Host { get; set; } = "127.0.0.1";
+    public int SendPort { get; set; } = 27004;     // TotalMix の Port incoming
+    public int ReceivePort { get; set; } = 29004;  // TotalMix の Port outgoing
+}
+
 public static class SettingsStore
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -40,8 +56,7 @@ public static class SettingsStore
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CarlaHostController", "settings.json");
+    public static string DefaultPath => Path.Combine(AppPaths.Roaming, "settings.json");
 
     /// <summary>読み込む。無い・壊れている場合は既定値。</summary>
     public static AppSettings Load(string path)
@@ -55,6 +70,9 @@ public static class SettingsStore
             s.Driver ??= "";
             s.Device ??= "";
             s.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Carla" : s.ClientName;
+            s.TotalMix ??= new();
+            if (string.IsNullOrWhiteSpace(s.TotalMix.Host)) s.TotalMix.Host = "127.0.0.1";
+            s.Theme = AppSettings.NormalizeTheme(s.Theme);
             return s;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
