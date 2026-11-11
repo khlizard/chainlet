@@ -85,3 +85,9 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 - ラック入力 L の接続先チャンネルが1つずれる不具合を修正
 - Windows の VST3 で `InitDll` / `ExitDll` を任意にする（iZotope など `GetPluginFactory` だけのプラグインを読み込めるようにする）
 - lilv 関連のシンボリックリンクを実ファイルに置き換え
+
+## ライセンス
+
+GPL-2.0-or-later。全文は [LICENSE](LICENSE)。
+
+`engine/carla/` は [Carla](https://github.com/falkTX/Carla)（GPL-2.0-or-later）を改変したもの。同梱のサードパーティ製ライブラリは、それぞれのライセンスに従う。

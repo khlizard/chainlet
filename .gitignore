@@ -4,3 +4,20 @@ node_modules/
 .venv/
 __pycache__/
 build/
+
+# .NET / Visual Studio（通常は build/ に出るが、念のため）
+/src/**/bin/
+/tests/**/bin/
+/src/**/obj/
+/tests/**/obj/
+.vs/
+*.user
+*.suo
+TestResults/
+*.trx
+
+# Claude Code の個人設定・実行時ファイル（共有用の .claude/settings.json は対象外）
+.claude/settings.local.json
+.claude/scheduled_tasks.*
+.claude/worktrees/
+.claude/checkpoints/

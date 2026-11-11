@@ -2,4 +2,4 @@
 
 ## やりたいこと
 
-vst hostのcarleを使うようにする
+- carleをベースに、OSCが使えて色々便利なWindows用VST Hostツールを作る
