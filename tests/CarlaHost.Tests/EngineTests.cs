@@ -402,6 +402,39 @@ public class EngineTests
         Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs($"/{ClientName}/input/toggle_active"), () => engine.GetRackActive(true)));
     }
 
+    // パラメータを最小値と最大値の間で切り替える（押すたびに切り替えるボタン向け）
+    [Fact]
+    public void Osc_ToggleParameter_FlipsBetweenMinAndMax()
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        var info = engine.GetParameterInfo(0, 0);
+        Assert.NotNull(info);
+        float min = (float)info!.Min, max = (float)info.Max;
+        Assert.True(max > min);
+        bool Near(float v) => Math.Abs(engine.GetParameterValue(0, 0) - v) < 0.001f;
+        string addr = $"/{ClientName}/0/toggle_parameter/0";
+
+        engine.SetParameterValue(0, 0, min);
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs(addr), () => Near(max)));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'i', 2), () => Near(min)));
+
+        // 値 0 は無視する。続けて送った別の命令が反映された時点で、0 の方も処理済み
+        engine.SetParameterValue(0, 0, min);
+        int port = new Uri(engine.OscUrlUdp!).Port;
+        using (var udp = new UdpClient())
+        {
+            byte[] zero = OscPacket.EncodeSingle(addr, 'f', 0f);
+            udp.Send(zero, zero.Length, new IPEndPoint(IPAddress.Loopback, port));
+        }
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle($"/{ClientName}/0/set_active", 'i', 0),
+            () => engine.GetInternalParameterValue(0, -2) < 0.5f));
+        Assert.True(Near(min));
+
+        // 範囲外の番号は無視する
+        Assert.False(SendOscAndWait(engine, OscPacket.EncodeNoArgs($"/{ClientName}/0/toggle_parameter/999"), () => !Near(min)));
+    }
+
     [Fact]
     public void Osc_PluginToggleActive_FlipsWithBoolOrNoArg()
     {

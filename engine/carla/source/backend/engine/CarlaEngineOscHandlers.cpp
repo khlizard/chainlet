@@ -296,6 +296,41 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         plugin->setParameterValue(index, value, true, false, true);
         return 0;
     }
+    // "toggle_parameter/<index>": flip a parameter between its minimum and maximum (for stateless buttons).
+    // Same argument rule as toggle_active: no argument or non-zero toggles, zero does nothing.
+    if (std::strncmp(method, "toggle_parameter/", 17) == 0)
+    {
+        const char* const indexStr = method + 17;
+        uint32_t index = 0;
+        std::size_t digits = 0;
+        for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
+            index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
+
+        if (digits == 0 || digits > 6 || indexStr[digits] != '\0')
+        {
+            carla_stderr("CarlaEngineOsc::handleMessage() - invalid message '%s'", path);
+            return 1;
+        }
+
+        bool doToggle;
+        if (! oscToggleRequested("handleMessage", argc, argv, types, doToggle))
+            return 1;
+
+        if (index >= plugin->getParameterCount())
+        {
+            carla_stderr("CarlaEngineOsc::handleMessage() - parameter index out of range in '%s'", path);
+            return 0;
+        }
+
+        if (doToggle)
+        {
+            const ParameterRanges& ranges(plugin->getParameterRanges(index));
+            const float middle = (ranges.min + ranges.max) * 0.5f;
+            const float value = plugin->getParameterValue(index) > middle ? ranges.min : ranges.max;
+            plugin->setParameterValue(index, value, true, false, true);
+        }
+        return 0;
+    }
     if (std::strcmp(method, "set_parameter_mapped_control_index") == 0)
         return handleMsgSetParameterMappedControlIndex(plugin, argc, argv, types);
     if (std::strcmp(method, "set_parameter_mapped_range") == 0)

@@ -1,7 +1,7 @@
 # Chainlet
 
 VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う、Windows 専用のプラグインホスト。プラグインを順に並べて音を通す。
-画面は WebView2（HTML/CSS/JS）、エンジンは Carla の C++ DLL。Carla の OSC 制御をそのまま使える。
+画面は WebView2（HTML/CSS/JS）、エンジンは Carla の C++ DLL。プラグインの ON / OFF やパラメータを OSC で操作できる。
 
 ## 必要なもの
 
@@ -74,12 +74,13 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 /Chainlet/0/set_volume 1.0
 /Chainlet/0/set_parameter_value/3 1  # パラメータ番号をアドレスに入れる形（値は1つ）
 /Chainlet/0/toggle_active               # プラグインの ON / OFF を押すたびに切り替える
+/Chainlet/0/toggle_parameter/3          # パラメータ 3 を押すたびに切り替える（最小値と最大値の間）
 /Chainlet/input/set_active 0            # ラックの入力を OFF（無音）。1 で ON
 /Chainlet/output/set_active 0           # ラックの出力を OFF（無音）。1 で ON
 /Chainlet/input/toggle_active           # 入力を押すたびに切り替える（output も同じ）
 ```
 
-`toggle_active` は、引数なしか 0 以外の値で切り替える。値 0 は無視する（押したときに 1、離したときに 0 を送るボタンで2回切り替わらないようにするため）。
+`toggle_active` と `toggle_parameter` は、引数なしか 0 以外の値で切り替える。値 0 は無視する（押したときに 1、離したときに 0 を送るボタンで2回切り替わらないようにするため）。
 
 値を1つしか送れないもの（Stream Deck の OSC Remote など）からパラメータを変えるときは、最後の形を使う。数値は整数・小数・真偽値のどれで送ってもよい。
 
@@ -130,7 +131,7 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 - VST3 / VST2 のプラグイン画面を閉じたら、画面を切り離してウィンドウを破棄する（本家は隠すだけで、閉じた後もプラグインが描画を続けて GPU を使う）
 - OSC に `set_parameter_value/<パラメータ番号>` を追加（値1つでパラメータを変えられる）
 - OSC の数値の引数を、整数・小数・真偽値のどれでも受け付ける（本家は型が1つでも違うと無視する）
-- OSC に `toggle_active` と、ラック全体の入力・出力を切り替える `input/…` `output/…` を追加。C API は `carla_set_rack_active` / `carla_get_rack_active`
+- OSC に `toggle_active`、`toggle_parameter/<パラメータ番号>` と、ラック全体の入力・出力を切り替える `input/…` `output/…` を追加。C API は `carla_set_rack_active` / `carla_get_rack_active`
 - C API `carla_set_log_file`（エンジンの標準出力・標準エラーをファイルへ向ける）と `carla_is_handling_osc`（OSC の処理中かどうか）を追加
 - エンジンオプション `ENGINE_OPTION_OSC_LOCAL_ONLY` を追加（この PC 以外からの OSC を無視する。本家はどこからでも受け付ける）
 - ラックで1つも処理されなかったとき（プラグインが無いなど）は、入力をそのまま出力へ流す（本家は無音）

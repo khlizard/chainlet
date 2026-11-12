@@ -33,6 +33,7 @@ const METHODS = [
   ["set_parameter_value/<番号> f", "値を1つしか送れない送信側向け。整数や真偽値でもよい"],
   ["set_active i", "0（バイパス）または 1。小数や真偽値でもよい"],
   ["toggle_active", "押すたびに ON/OFF を切り替える。引数なし、または 0 以外の値（0 は無視）"],
+  ["toggle_parameter/<番号>", "押すたびに、パラメータを最小値と最大値の間で切り替える。引数は toggle_active と同じ"],
   ["set_volume f", "0〜1.27"],
   ["set_drywet f", "0〜1"],
   ["note_on i i i", "チャンネル、ノート、ベロシティ"],

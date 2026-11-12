@@ -126,5 +126,6 @@ type PluginFile = {
 - `set_parameter_value i f`（パラメータ番号、実値。正規化値ではない）
 - `set_parameter_value/<パラメータ番号> f`（値を 1 つしか送れない送信側向け。値は `f` / `i` / `T` / `F` のどれでもよい）
 - `set_active i`（0 = バイパス / 1 = 有効）、`set_volume f`、`set_drywet f`
+- `toggle_active`、`toggle_parameter/<パラメータ番号>`（押すたびに切り替え。パラメータは最小値と最大値の間。引数なしか 0 以外の値で切り替え、0 は無視）
 - 数値の引数は、どのメソッドでも `i` / `f` / `T` / `F` のどれで送ってもよい（送信側によって型が違うため）
 - `note_on i i i`（チャンネル、ノート、ベロシティ）、`note_off i i`
