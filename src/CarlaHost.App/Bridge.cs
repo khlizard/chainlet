@@ -60,6 +60,7 @@ public sealed class Bridge
         }
         catch (Exception ex)
         {
+            AppLog.Error("コマンドの失敗: " + ex.Message);
             if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = false, ["error"] = ex.Message });
         }
     }
@@ -81,12 +82,15 @@ public sealed class Bridge
                     OscEnabled = Bool(a, "oscEnabled"),
                     OscTcpPort = Int(a, "oscTcpPort"),
                     OscUdpPort = Int(a, "oscUdpPort"),
+                    OscAllowRemote = Bool(a, "oscAllowRemote"),
                     ClientName = Str(a, "clientName"),
                 });
             case "setAudioRouting":
                 return _service.SetAudioRouting(NonNegInt(a, "inputLeft"), NonNegInt(a, "inputRight"),
                     NonNegInt(a, "outputLeft"), NonNegInt(a, "outputRight"));
             case "setTheme": return _service.SetTheme(Str(a, "theme"));
+            case "setRackActive": _service.SetRackActive(Str(a, "target"), Bool(a, "active")); return null;
+            case "clearXruns": _service.ClearXruns(); return null;
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
                 return _service.SetPluginFolders(Prop(a, "folders").EnumerateArray().Select(x => x.GetString() ?? ""));

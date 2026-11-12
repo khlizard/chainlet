@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- インストーラーとウィンドウに出る版数。上げてから scripts/pack.ps1 を実行する -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <StartupObject>CarlaHost.App.Program</StartupObject>
   </PropertyGroup>
 

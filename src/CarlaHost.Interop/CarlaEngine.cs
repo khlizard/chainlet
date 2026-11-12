@@ -112,6 +112,7 @@ public sealed class CarlaEngine : IDisposable
         if (options.BufferSize is { } bs) SetOption(EngineOption.AudioBufferSize, bs);
         if (options.SampleRate is { } sr) SetOption(EngineOption.AudioSampleRate, sr);
         SetOption(EngineOption.OscEnabled, options.OscEnabled ? 1 : 0);
+        SetOption(EngineOption.OscLocalOnly, options.OscLocalOnly ? 1 : 0);
         if (options.OscEnabled)
         {
             SetOption(EngineOption.OscPortTcp, options.OscTcpPort);
@@ -268,6 +269,41 @@ public sealed class CarlaEngine : IDisposable
     /// </summary>
     public bool ReadRackPeaks(Span<float> dst) => ReadPeaks(0xFFFF, dst);
 
+    /// <summary>
+    /// ラックの入力（isInput = true）または出力の ON/OFF を設定する。OFF は無音（ブロック内でフェード）。
+    /// 起動直後は両方 ON。エンジン停止中は false を返し何もしない。
+    /// </summary>
+    public bool SetRackActive(bool isInput, bool active) => CarlaNative.carla_set_rack_active(_handle, isInput, active);
+
+    /// <summary>ラックの入力または出力が ON か。エンジン停止中は false。</summary>
+    public bool GetRackActive(bool isInput) => CarlaNative.carla_get_rack_active(_handle, isInput);
+
+    /// <summary>
+    /// 現在の負荷（Load: 0〜100 %）と、起動後（または ClearXruns 後）の音切れ回数（Xruns）。エンジン停止中は (0, 0)。
+    /// </summary>
+    public (float Load, uint Xruns) GetRuntimeInfo()
+    {
+        if (!IsRunning) return (0f, 0u);
+        nint p = CarlaNative.carla_get_runtime_engine_info(_handle);
+        if (p == 0) return (0f, 0u);
+        float load = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(p, 0));
+        uint xruns = unchecked((uint)Marshal.ReadInt32(p, 4));
+        return (load, xruns);
+    }
+
+    /// <summary>音切れ回数を 0 に戻す。</summary>
+    public void ClearXruns()
+    {
+        if (IsRunning) CarlaNative.carla_clear_engine_xruns(_handle);
+    }
+
+    /// <summary>
+    /// エンジンの標準出力・標準エラー出力を、指定ファイルへ追記（バッファなし）で向ける。プロセス全体に効く。
+    /// パスが空、またはファイルを開けなければ false。
+    /// </summary>
+    public static bool SetLogFile(string path)
+        => !string.IsNullOrEmpty(path) && CarlaNative.carla_set_log_file(path);
+
     public uint PluginCount => CarlaNative.carla_get_current_plugin_count(_handle);
 
     public bool AddInternalPlugin(string label)
@@ -383,9 +419,10 @@ public sealed class CarlaEngine : IDisposable
         try
         {
             string? text = NullableStr(valueStr);
+            bool fromOsc = CarlaNative.carla_is_handling_osc(engine._handle);
             engine.TrackPatchbay((EngineCallbackOpcode)action, pluginId, v1, text);
             engine.Callback?.Invoke(engine, new EngineCallbackEventArgs(
-                (EngineCallbackOpcode)action, pluginId, v1, v2, v3, valuef, text));
+                (EngineCallbackOpcode)action, pluginId, v1, v2, v3, valuef, text, fromOsc));
         }
         catch
         {

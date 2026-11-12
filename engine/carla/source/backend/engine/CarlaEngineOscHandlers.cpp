@@ -30,6 +30,73 @@ CARLA_BACKEND_START_NAMESPACE
 
 // -----------------------------------------------------------------------
 
+// Read `count` numeric arguments as floats. Senders differ in what they emit for the same control
+// (int32, float32 or OSC booleans), so all of them are accepted.
+static bool oscNumbers(const char* const func, const int argc, const lo_arg* const* const argv,
+                       const char* const types, const int count, float* const values) noexcept
+{
+    if (argc != count || types == nullptr || static_cast<int>(std::strlen(types)) != count)
+    {
+        carla_stderr("CarlaEngineOsc::%s() - argument count mismatch: %i != %i", func, argc, count);
+        return false;
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        switch (types[i])
+        {
+        case 'i': values[i] = static_cast<float>(argv[i]->i); break;
+        case 'f': values[i] = argv[i]->f; break;
+        case 'T': values[i] = 1.0f; break;
+        case 'F': values[i] = 0.0f; break;
+        default:
+            carla_stderr("CarlaEngineOsc::%s() - unsupported argument type '%c'", func, types[i]);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// For toggle messages: no argument, or a first argument that is non-zero, means "toggle".
+// A first argument of zero means "do nothing" (button release). Returns false for invalid arguments.
+static bool oscToggleRequested(const char* const func, const int argc, const lo_arg* const* const argv,
+                               const char* const types, bool& doToggle) noexcept
+{
+    if (argc == 0)
+    {
+        doToggle = true;
+        return true;
+    }
+
+    if (argc != 1)
+    {
+        carla_stderr("CarlaEngineOsc::%s() - argument count mismatch: %i != 1", func, argc);
+        return false;
+    }
+
+    float value;
+    if (! oscNumbers(func, argc, argv, types, 1, &value))
+        return false;
+
+    doToggle = (value != 0.0f);
+    return true;
+}
+
+// Whether a message source (as reported by liblo) is this machine
+static bool oscIsLoopback(const char* const host) noexcept
+{
+    if (host == nullptr)
+        return false;
+
+    return std::strncmp(host, "127.", 4) == 0
+        || std::strcmp(host, "::1") == 0
+        || std::strncmp(host, "::ffff:127.", 11) == 0
+        || std::strcmp(host, "localhost") == 0;
+}
+
+// -----------------------------------------------------------------------
+
 int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
                                   const int argc, const lo_arg* const* const argv, const char* const types,
                                   const lo_message msg)
@@ -56,6 +123,11 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
     }
 
     const lo_address source = lo_message_get_source(msg);
+
+    // optionally ignore everything that does not come from this machine
+    if (fEngine->getOptions().oscLocalOnly
+        && ! oscIsLoopback(source != nullptr ? lo_address_get_hostname(source) : nullptr))
+        return 1;
 
     // Initial path check
     if (std::strcmp(path, "/register") == 0)
@@ -96,6 +168,16 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         }
 
         ++bytesAfterName;
+    }
+
+    // Rack input/output, "/carla/input/method" and "/carla/output/method"
+    {
+        const char* const rest = path + bytesAfterName + 1;
+
+        if (std::strncmp(rest, "input/", 6) == 0)
+            return handleMsgRackActive(true, rest + 6, argc, argv, types);
+        if (std::strncmp(rest, "output/", 7) == 0)
+            return handleMsgRackActive(false, rest + 7, argc, argv, types);
     }
 
     // Get plugin id from path, "/carla/23/method" -> 23
@@ -170,6 +252,8 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         return 0; //handleMsgSetOption(plugin, argc, argv, types); // TODO
     if (std::strcmp(method, "set_active") == 0)
         return handleMsgSetActive(plugin, argc, argv, types);
+    if (std::strcmp(method, "toggle_active") == 0)
+        return handleMsgToggleActive(plugin, argc, argv, types);
     if (std::strcmp(method, "set_drywet") == 0)
         return handleMsgSetDryWet(plugin, argc, argv, types);
     if (std::strcmp(method, "set_volume") == 0)
@@ -193,23 +277,15 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
             index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
 
-        if (digits == 0 || digits > 6 || indexStr[digits] != '\0' || argc != 1 || types == nullptr)
+        if (digits == 0 || digits > 6 || indexStr[digits] != '\0')
         {
             carla_stderr("CarlaEngineOsc::handleMessage() - invalid message '%s'", path);
             return 1;
         }
 
         float value;
-        switch (types[0])
-        {
-        case 'i': value = static_cast<float>(argv[0]->i); break;
-        case 'f': value = argv[0]->f; break;
-        case 'T': value = 1.0f; break;
-        case 'F': value = 0.0f; break;
-        default:
-            carla_stderr("CarlaEngineOsc::handleMessage() - unsupported argument type '%c' in '%s'", types[0], path);
+        if (! oscNumbers("handleMessage", argc, argv, types, 1, &value))
             return 1;
-        }
 
         if (index >= plugin->getParameterCount())
         {
@@ -651,20 +727,67 @@ int CarlaEngineOsc::handleMsgControl(const char* const method,
 int CarlaEngineOsc::handleMsgSetActive(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetActive()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "i");
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
-    const bool active = (argv[0]->i != 0);
+    const bool active = (value != 0.0f);
 
     plugin->setActive(active, false, true);
     return 0;
 }
 
+int CarlaEngineOsc::handleMsgToggleActive(CARLA_ENGINE_OSC_HANDLE_ARGS)
+{
+    carla_debug("CarlaEngineOsc::handleMsgToggleActive()");
+    bool doToggle;
+    if (! oscToggleRequested(__FUNCTION__, argc, argv, types, doToggle))
+        return 1;
+
+    if (doToggle)
+    {
+        const bool newValue = ! (plugin->getInternalParameterValue(PARAMETER_ACTIVE) >= 0.5f);
+        plugin->setActive(newValue, false, true);
+    }
+    return 0;
+}
+
+int CarlaEngineOsc::handleMsgRackActive(const bool isInput, const char* const method,
+                                        const int argc, const lo_arg* const* const argv, const char* const types)
+{
+    carla_debug("CarlaEngineOsc::handleMsgRackActive(%s, \"%s\")", bool2str(isInput), method);
+
+    if (std::strcmp(method, "set_active") == 0)
+    {
+        float value;
+        if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+            return 1;
+
+        fEngine->setRackActive(isInput, value != 0.0f);
+        return 0;
+    }
+
+    if (std::strcmp(method, "toggle_active") == 0)
+    {
+        bool doToggle;
+        if (! oscToggleRequested(__FUNCTION__, argc, argv, types, doToggle))
+            return 1;
+
+        if (doToggle)
+            fEngine->setRackActive(isInput, ! fEngine->getRackActive(isInput));
+        return 0;
+    }
+
+    carla_stderr("CarlaEngineOsc::handleMessage() - invalid rack message '%s'", method);
+    return 1;
+}
+
 int CarlaEngineOsc::handleMsgSetDryWet(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetDryWet()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "f");
-
-    const float value = argv[0]->f;
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
     plugin->setDryWet(value, false, true);
     return 0;
@@ -673,9 +796,9 @@ int CarlaEngineOsc::handleMsgSetDryWet(CARLA_ENGINE_OSC_HANDLE_ARGS)
 int CarlaEngineOsc::handleMsgSetVolume(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetVolume()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "f");
-
-    const float value = argv[0]->f;
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
     plugin->setVolume(value, false, true);
     return 0;
@@ -684,9 +807,9 @@ int CarlaEngineOsc::handleMsgSetVolume(CARLA_ENGINE_OSC_HANDLE_ARGS)
 int CarlaEngineOsc::handleMsgSetBalanceLeft(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetBalanceLeft()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "f");
-
-    const float value = argv[0]->f;
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
     plugin->setBalanceLeft(value, false, true);
     return 0;
@@ -695,9 +818,9 @@ int CarlaEngineOsc::handleMsgSetBalanceLeft(CARLA_ENGINE_OSC_HANDLE_ARGS)
 int CarlaEngineOsc::handleMsgSetBalanceRight(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetBalanceRight()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "f");
-
-    const float value = argv[0]->f;
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
     plugin->setBalanceRight(value, false, true);
     return 0;
@@ -706,9 +829,9 @@ int CarlaEngineOsc::handleMsgSetBalanceRight(CARLA_ENGINE_OSC_HANDLE_ARGS)
 int CarlaEngineOsc::handleMsgSetPanning(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetPanning()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(1, "f");
-
-    const float value = argv[0]->f;
+    float value;
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 1, &value))
+        return 1;
 
     plugin->setPanning(value, false, true);
     return 0;
@@ -717,10 +840,12 @@ int CarlaEngineOsc::handleMsgSetPanning(CARLA_ENGINE_OSC_HANDLE_ARGS)
 int CarlaEngineOsc::handleMsgSetParameterValue(CARLA_ENGINE_OSC_HANDLE_ARGS)
 {
     carla_debug("CarlaEngineOsc::handleMsgSetParameterValue()");
-    CARLA_ENGINE_OSC_CHECK_OSC_TYPES(2, "if");
+    float values[2];
+    if (! oscNumbers(__FUNCTION__, argc, argv, types, 2, values))
+        return 1;
 
-    const int32_t index = argv[0]->i;
-    const float   value = argv[1]->f;
+    const int32_t index = static_cast<int32_t>(values[0]);
+    const float   value = values[1];
 
     CARLA_SAFE_ASSERT_RETURN(index >= 0, 0);
 

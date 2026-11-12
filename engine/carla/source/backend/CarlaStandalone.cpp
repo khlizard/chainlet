@@ -295,6 +295,7 @@ static void carla_engine_init_common(const CarlaHostStandalone& standalone, Carl
     engine->setOption(CB::ENGINE_OPTION_OSC_ENABLED,  standalone.engineOptions.oscEnabled, nullptr);
     engine->setOption(CB::ENGINE_OPTION_OSC_PORT_TCP, standalone.engineOptions.oscPortTCP, nullptr);
     engine->setOption(CB::ENGINE_OPTION_OSC_PORT_UDP, standalone.engineOptions.oscPortUDP, nullptr);
+    engine->setOption(CB::ENGINE_OPTION_OSC_LOCAL_ONLY, standalone.engineOptions.oscLocalOnly, nullptr);
 
     if (standalone.engineOptions.pathAudio != nullptr)
         engine->setOption(CB::ENGINE_OPTION_FILE_PATH, CB::FILE_AUDIO, standalone.engineOptions.pathAudio);
@@ -793,6 +794,11 @@ void carla_set_engine_option(CarlaHostHandle handle, EngineOption option, int va
         case CB::ENGINE_OPTION_OSC_PORT_UDP:
             CARLA_SAFE_ASSERT_RETURN(value <= 0 || value >= 1024,);
             shandle.engineOptions.oscPortUDP = value;
+            break;
+
+        case CB::ENGINE_OPTION_OSC_LOCAL_ONLY:
+            CARLA_SAFE_ASSERT_RETURN(value == 0 || value == 1,);
+            shandle.engineOptions.oscLocalOnly = (value != 0);
             break;
 #endif
 
@@ -2315,6 +2321,59 @@ bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginId, float* out)
     }
 
     return handle->engine->readPeaksHold(pluginId, out);
+}
+
+bool carla_set_rack_active(CarlaHostHandle handle, bool isInput, bool active)
+{
+    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+        return false;
+
+    return handle->engine->setRackActive(isInput, active);
+}
+
+bool carla_get_rack_active(CarlaHostHandle handle, bool isInput)
+{
+    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+        return false;
+
+    return handle->engine->getRackActive(isInput);
+}
+
+bool carla_is_handling_osc(CarlaHostHandle handle)
+{
+    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+        return false;
+
+    return handle->engine->isHandlingOsc();
+}
+
+bool carla_set_log_file(const char* utf8Path)
+{
+    if (utf8Path == nullptr || utf8Path[0] == '\0')
+        return false;
+
+   #ifdef CARLA_OS_WIN
+    const int len = MultiByteToWideChar(CP_UTF8, 0, utf8Path, -1, nullptr, 0);
+    if (len <= 0)
+        return false;
+
+    std::vector<wchar_t> wpath(static_cast<size_t>(len));
+    if (MultiByteToWideChar(CP_UTF8, 0, utf8Path, -1, wpath.data(), len) <= 0)
+        return false;
+
+    const bool okErr = _wfreopen(wpath.data(), L"a", stderr) != nullptr;
+    const bool okOut = _wfreopen(wpath.data(), L"a", stdout) != nullptr;
+   #else
+    const bool okErr = std::freopen(utf8Path, "a", stderr) != nullptr;
+    const bool okOut = std::freopen(utf8Path, "a", stdout) != nullptr;
+   #endif
+
+    if (okErr)
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+    if (okOut)
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+
+    return okErr && okOut;
 }
 
 uint32_t carla_get_buffer_size(CarlaHostHandle handle)

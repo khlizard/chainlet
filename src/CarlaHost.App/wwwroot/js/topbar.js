@@ -5,7 +5,7 @@ import { run } from "./actions.js";
 import { openAudio } from "./audio.js";
 
 let lastShownEngineError = null;
-let confirmNew = false;
+let confirming = null; // 未保存の変更を捨てる確認を出している操作（"new" / "open"）
 let busy = false;
 
 function sep() {
@@ -51,32 +51,81 @@ function renderStatus() {
   osc.textContent = text;
   osc.setAttribute("aria-label", `${text}、OSC の情報を表示`);
 
-  $("#project-name").textContent = e.projectPath ? `プロジェクト: ${baseName(e.projectPath)}` : "";
+  const name = e.projectPath ? `プロジェクト: ${baseName(e.projectPath)}` : "";
+  $("#project-name").textContent = e.modified ? `${name}（未保存の変更あり）` : name;
+
+  renderIoToggles();
+  renderRuntime();
+}
+
+// 入力・出力の ON/OFF（OFF は無音）。OSC で切り替えられたときも engineState で届く
+function renderIoToggles() {
+  const e = store.engine;
+  for (const [id, key, label] of [["#in-active", "inputActive", "入力"], ["#out-active", "outputActive", "出力"]]) {
+    const btn = $(id);
+    const active = e?.[key] !== false;
+    btn.disabled = !e?.running;
+    btn.textContent = active ? "ON" : "OFF";
+    btn.setAttribute("aria-checked", active ? "true" : "false");
+    btn.setAttribute("aria-label", `${label} ${active ? "ON" : "OFF（無音）"}`);
+  }
+}
+
+function toggleIo(target, key) {
+  return run(async () => {
+    const active = store.engine?.[key] === false;
+    await request("setRackActive", { target, active });
+    setEngine({ ...store.engine, [key]: active });
+  });
+}
+
+// 処理負荷と音切れの回数（runtime イベントで約 1 秒ごとに届く）
+function renderRuntime() {
+  const box = $("#runtime-status");
+  box.replaceChildren();
+  const r = store.runtime;
+  if (!store.engine?.running || !r) return;
+  box.append(
+    h("span", { class: "num" }, `負荷 ${r.load}%`),
+    sep(),
+    h("button", {
+      type: "button", class: "btn", "aria-label": `音切れ ${r.xruns} 回。押すと 0 に戻す`, disabled: r.xruns === 0,
+      onclick: () => run(async () => {
+        await request("clearXruns");
+        store.runtime = { ...store.runtime, xruns: 0 };
+        renderRuntime();
+      }),
+    }, `音切れ ${r.xruns} 回`),
+  );
 }
 
 function actionButton(label, fn, extra = {}) {
   return h("button", { type: "button", class: "btn", disabled: busy, onclick: fn, ...extra }, label);
 }
 
+// 未保存の変更があるときだけ、捨ててよいかを確かめてから実行する
+function guardUnsaved(kind, fn) {
+  if (!store.engine?.modified) return fn();
+  confirming = kind;
+  renderActions();
+  $('[data-fk="discard-go"]')?.focus();
+}
+
 function renderActions() {
   const box = $("#topbar-actions");
   box.replaceChildren();
-  if (confirmNew) {
+  if (confirming) {
+    const isNew = confirming === "new";
     box.append(h("span", { class: "confirm-inline" },
-      h("span", null, "全プラグインを削除して新規にします。"),
-      actionButton("新規にする", doNew, { class: "btn btn-danger", "data-fk": "new-go" }),
-      actionButton("キャンセル", () => { confirmNew = false; renderActions(); }),
+      h("span", null, isNew ? "未保存の変更を捨てて、新規にします。" : "未保存の変更を捨てて、別のプロジェクトを開きます。"),
+      actionButton(isNew ? "捨てて新規にする" : "捨てて開く", isNew ? doNew : doOpen, { class: "btn btn-danger", "data-fk": "discard-go" }),
+      actionButton("キャンセル", () => { confirming = null; renderActions(); }),
     ));
-  } else {
-    box.append(actionButton("新規", () => {
-      if (store.plugins.length === 0) return doNew();
-      confirmNew = true;
-      renderActions();
-      $('[data-fk="new-go"]')?.focus();
-    }));
+    return;
   }
   box.append(
-    actionButton("開く", doOpen),
+    actionButton("新規", () => guardUnsaved("new", doNew)),
+    actionButton("開く", () => guardUnsaved("open", doOpen)),
     actionButton("保存", () => doSave(false)),
     actionButton("名前を付けて保存", () => doSave(true)),
     actionButton("オーディオ設定", () => openAudio()),
@@ -85,10 +134,10 @@ function renderActions() {
 
 async function guarded(fn) {
   busy = true;
+  confirming = null;
   renderActions();
   await run(fn);
   busy = false;
-  confirmNew = false;
   renderActions();
 }
 
@@ -97,7 +146,7 @@ function doNew() {
     const list = await request("newProject");
     store.selectedId = null;
     setPlugins(list);
-    setEngine({ ...store.engine, projectPath: null });
+    setEngine({ ...store.engine, projectPath: null, modified: false });
   });
 }
 
@@ -115,13 +164,16 @@ function doOpen() {
 function doSave(saveAs) {
   return guarded(async () => {
     const path = await request("saveProject", { saveAs });
-    if (path) setEngine({ ...store.engine, projectPath: path });
+    if (path) setEngine({ ...store.engine, projectPath: path, modified: false });
   });
 }
 
 export function initTopbar() {
   on("engine", renderStatus);
+  on("runtime", renderRuntime);
   $("#osc-status").addEventListener("click", () => select(null));
+  $("#in-active").addEventListener("click", () => toggleIo("input", "inputActive"));
+  $("#out-active").addEventListener("click", () => toggleIo("output", "outputActive"));
   $("#error-close").addEventListener("click", clearError);
   on("error", () => {
     const bar = $("#error-bar");

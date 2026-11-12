@@ -88,6 +88,8 @@ public enum EngineOption
     FrontendWinId = 26,
     DebugConsoleOutput = 33,
     ClientNamePrefix = 34,
+    /// <summary>この PC（ループバック）からの OSC だけを受け付ける。Chainlet で足したオプション。</summary>
+    OscLocalOnly = 36,
     PluginsAreStandalone = 35,
 }
 

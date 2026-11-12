@@ -245,6 +245,7 @@ struct CARLA_API EngineOptions {
     bool oscEnabled;
     int oscPortTCP;
     int oscPortUDP;
+    bool oscLocalOnly;
 #endif
 
     const char* pathAudio;
@@ -1141,6 +1142,17 @@ public:
      * @return false (and zero-filled out) if out is null or pluginId is invalid.
      */
     bool readPeaksHold(uint pluginId, float out[4]) noexcept;
+
+    /*!
+     * Rack input/output on-off (off = silence, faded within one block). Always succeeds; callers check isRunning().
+     */
+    bool setRackActive(bool isInput, bool active) noexcept;
+    bool getRackActive(bool isInput) const noexcept;
+
+    /*!
+     * Whether the engine is inside the OSC receive loop (false when OSC is not built in).
+     */
+    bool isHandlingOsc() const noexcept;
 
     // -------------------------------------------------------------------
     // Callback

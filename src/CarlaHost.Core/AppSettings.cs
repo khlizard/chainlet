@@ -13,6 +13,8 @@ public sealed class AppSettings
     public bool OscEnabled { get; set; } = true;
     public int OscTcpPort { get; set; } = 22752;
     public int OscUdpPort { get; set; } = 22752;
+    /// <summary>他の機器からの OSC も受け付けるか。既定はこの PC からだけ。プロジェクトには入れない。</summary>
+    public bool OscAllowRemote { get; set; }
     public string ClientName { get; set; } = "Chainlet";
     public List<string> PluginFolders { get; set; } = DefaultPluginFolders();
     public string? LastProject { get; set; }

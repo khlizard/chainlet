@@ -135,6 +135,35 @@ internal static partial class CarlaNative
 
     [LibraryImport(Lib)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static partial bool carla_set_rack_active(nint handle, [MarshalAs(UnmanagedType.U1)] bool isInput, [MarshalAs(UnmanagedType.U1)] bool active);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static partial bool carla_get_rack_active(nint handle, [MarshalAs(UnmanagedType.U1)] bool isInput);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static partial bool carla_is_handling_osc(nint handle);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static partial bool carla_set_log_file(string utf8Path);
+
+    /// <summary>struct CarlaRuntimeEngineInfo { float load; uint32_t xruns; } へのポインタ（エンジン内の静的領域）。</summary>
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial nint carla_get_runtime_engine_info(nint handle);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    internal static partial void carla_clear_engine_xruns(nint handle);
+
+    [LibraryImport(Lib)]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial uint carla_get_buffer_size(nint handle);
 
     [LibraryImport(Lib)]

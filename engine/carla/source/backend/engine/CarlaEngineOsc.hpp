@@ -53,6 +53,12 @@ public:
 
     void init(const char* name, int tcpPort, int udpPort) noexcept;
     void idle() const noexcept;
+
+    // true only while idle() is inside its receive loops
+    bool isHandling() const noexcept
+    {
+        return fHandling;
+    }
     void close() noexcept;
 
     // -------------------------------------------------------------------
@@ -119,6 +125,7 @@ private:
     String    fServerPathUDP;
     lo_server fServerTCP;
     lo_server fServerUDP;
+    mutable bool fHandling;
 
     // -------------------------------------------------------------------
 
@@ -130,8 +137,12 @@ private:
     int handleMsgControl(const char* method,
                          int argc, const lo_arg* const* argv, const char* types);
 
+    // rack input/output, "/<name>/input/<method>" and "/<name>/output/<method>"
+    int handleMsgRackActive(bool isInput, const char* method, int argc, const lo_arg* const* argv, const char* types);
+
     // Internal methods
     int handleMsgSetActive(CARLA_ENGINE_OSC_HANDLE_ARGS);
+    int handleMsgToggleActive(CARLA_ENGINE_OSC_HANDLE_ARGS);
     int handleMsgSetDryWet(CARLA_ENGINE_OSC_HANDLE_ARGS);
     int handleMsgSetVolume(CARLA_ENGINE_OSC_HANDLE_ARGS);
     int handleMsgSetBalanceLeft(CARLA_ENGINE_OSC_HANDLE_ARGS);

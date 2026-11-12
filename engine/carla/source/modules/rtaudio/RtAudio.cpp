@@ -63,7 +63,7 @@ const unsigned int RtApi::SAMPLE_RATES[] = {
 
   #include "tchar.h"
 
-  // ANSI (system code page, e.g. CP932) -> UTF-8. Only used for DirectSound device descriptions.
+  // ANSI (system code page, e.g. CP932) -> UTF-8. Used for DirectSound device descriptions and ASIO channel names.
   static std::string convertCharPointerToStdString(const char *text)
   {
     int wlength = MultiByteToWideChar(CP_ACP, 0, text, -1, NULL, 0);
@@ -72,6 +72,8 @@ const unsigned int RtApi::SAMPLE_RATES[] = {
     std::wstring w( wlength-1, L'\0' );
     MultiByteToWideChar(CP_ACP, 0, text, -1, &w[0], wlength);
     int length = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, NULL, 0, NULL, NULL);
+    if (length <= 1)
+      return std::string(text);
     std::string s( length-1, '\0' );
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &s[0], length, NULL, NULL);
     return s;
@@ -2769,8 +2771,13 @@ RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
       memset( &nameInfo, 0, sizeof( nameInfo ) );
       nameInfo.channel = (long) i;
       nameInfo.isInput = isInput ? ASIOTrue : ASIOFalse;
-      if ( ASIOGetChannelInfo( &nameInfo ) == ASE_OK )
-        names.push_back( std::string( nameInfo.name, strnlen( nameInfo.name, sizeof( nameInfo.name ) ) ) );
+      if ( ASIOGetChannelInfo( &nameInfo ) == ASE_OK ) {
+        // the driver's buffer is not guaranteed to be terminated
+        char nameBuf[sizeof( nameInfo.name ) + 1];
+        memcpy( nameBuf, nameInfo.name, sizeof( nameInfo.name ) );
+        nameBuf[sizeof( nameInfo.name )] = '\0';
+        names.push_back( convertCharPointerToStdString( nameBuf ) );
+      }
       else
         names.push_back( std::string() );
     }

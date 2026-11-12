@@ -24,6 +24,27 @@ public sealed class EngineService : IDisposable
     private bool _pluginsDirty, _engineDirty, _suppress, _disposed;
     private string? _restoreFile;
     private string _currentDriver = "";
+    private long _quietUntil; // これより前に届いたエンジンからの通知は「変更」に数えない（読み込み直後にプラグインが出す通知）
+    private bool _inputActive = true, _outputActive = true; // ラックの入力・出力の ON/OFF。保存しない（起動のたびに ON）
+    private int _runtimeTick;
+    private (int Load, uint Xruns) _lastRuntime = (-1, 0);
+
+    /// <summary>保存していない変更があるか。OSC で届いた変更は数えない（その場の操作として扱う）。</summary>
+    public bool Modified { get; private set; }
+
+    private void MarkModified()
+    {
+        if (Modified) return;
+        Modified = true;
+        _engineDirty = true;
+    }
+
+    private void ClearModified()
+    {
+        Modified = false;
+        _quietUntil = Environment.TickCount64 + 2000;
+        _engineDirty = true;
+    }
     private readonly SemaphoreSlim _listGate = new(1);
     private Vst3ClassCache? _vst3Cache;
 
@@ -97,6 +118,8 @@ public sealed class EngineService : IDisposable
             else Raise("error", new { message = "プロジェクトを開けませんでした: " + _engine.LastError });
             ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
         }
+        if (ProjectPath is not null) AppLog.Info("プロジェクトを開いた: " + ProjectPath);
+        ClearModified();
         _pluginsDirty = true;
         _engineDirty = true;
     }
@@ -132,6 +155,7 @@ public sealed class EngineService : IDisposable
             OscEnabled = Settings.OscEnabled,
             OscTcpPort = Settings.OscTcpPort,
             OscUdpPort = Settings.OscUdpPort,
+            OscLocalOnly = !Settings.OscAllowRemote,
             AudioDevice = string.IsNullOrEmpty(Settings.Device) ? null : Settings.Device,
             BufferSize = Settings.BufferSize,
             SampleRate = Settings.SampleRate,
@@ -149,8 +173,18 @@ public sealed class EngineService : IDisposable
         LastError = ok ? null : _engine.LastError;
         if (ok)
         {
+            AppLog.Info($"エンジン起動: {driver} / {(string.IsNullOrEmpty(Settings.Device) ? "既定デバイス" : Settings.Device)} / {_engine.SampleRate} Hz / {_engine.BufferSize} samples");
             RestorePendingProject();
             ApplyRouting();
+            // 入力・出力の ON/OFF はエンジンを起動し直すと ON に戻るので、今の状態を入れ直す
+            _engine.SetRackActive(true, _inputActive);
+            _engine.SetRackActive(false, _outputActive);
+            _quietUntil = Environment.TickCount64 + 2000;
+            _lastRuntime = (-1, 0);
+        }
+        else
+        {
+            AppLog.Error($"エンジンを起動できません: {driver} / {Settings.Device} : {LastError}");
         }
         return ok;
     }
@@ -177,6 +211,8 @@ public sealed class EngineService : IDisposable
 
     public AppSettings SetAudioRouting(int inputLeft, int inputRight, int outputLeft, int outputRight)
     {
+        if ((Settings.InputLeft, Settings.InputRight, Settings.OutputLeft, Settings.OutputRight) != (inputLeft, inputRight, outputLeft, outputRight))
+            MarkModified();
         Settings.InputLeft = inputLeft;
         Settings.InputRight = inputRight;
         Settings.OutputLeft = outputLeft;
@@ -221,8 +257,52 @@ public sealed class EngineService : IDisposable
     {
         if (_disposed) return;
         _engine.Idle();
+        PollRackActive();
         Flush();
         if (!_suppress) FlushLevels();
+        if (!_suppress) FlushRuntime();
+    }
+
+    // 入力・出力の ON/OFF は OSC でも変わるので、エンジンの値を見て画面に知らせる
+    private void PollRackActive()
+    {
+        if (_suppress || !_engine.IsRunning) return;
+        bool input = _engine.GetRackActive(true), output = _engine.GetRackActive(false);
+        if (input == _inputActive && output == _outputActive) return;
+        _inputActive = input;
+        _outputActive = output;
+        _engineDirty = true;
+    }
+
+    /// <summary>ラックの入力（target = "input"）または出力（"output"）を ON/OFF する。OFF は無音。</summary>
+    public void SetRackActive(string target, bool active)
+    {
+        if (target is not ("input" or "output")) throw new ArgumentException("target は input か output を指定してください");
+        RequireRunning();
+        bool isInput = target == "input";
+        if (!_engine.SetRackActive(isInput, active)) throw new InvalidOperationException("切り替えできませんでした。");
+        if (isInput) _inputActive = active; else _outputActive = active;
+        _engineDirty = true;
+    }
+
+    /// <summary>処理負荷（%）と音切れの回数を、約 1 秒ごとに、変わっていれば送る。</summary>
+    private void FlushRuntime()
+    {
+        if (++_runtimeTick < 50) return;
+        _runtimeTick = 0;
+        if (!_engine.IsRunning || !UiVisible) return;
+        var (load, xruns) = _engine.GetRuntimeInfo();
+        var cur = ((int)Math.Round(load), xruns);
+        if (cur == _lastRuntime) return;
+        _lastRuntime = cur;
+        Raise("runtime", new { load = cur.Item1, xruns });
+    }
+
+    public void ClearXruns()
+    {
+        RequireRunning();
+        _engine.ClearXruns();
+        _lastRuntime = (-1, 0);
     }
 
     /// <summary>画面が見えているか。最小化中は false にして、音量ゲージの値を送らない。</summary>
@@ -309,6 +389,7 @@ public sealed class EngineService : IDisposable
             case EngineCallbackOpcode.ParameterValueChanged:
                 if (e.Value1 >= 0) _dirtyParams[(e.PluginId, (uint)e.Value1)] = e.ValueFloat;
                 else if (e.Value1 is ParamActive or ParamDryWet or ParamVolume) _dirtyPluginStates.Add(e.PluginId);
+                NoteEngineChange(e);
                 break;
             case EngineCallbackOpcode.UiStateChanged:
                 if (e.Value1 == 1) _visibleUis.Add(e.PluginId); else _visibleUis.Remove(e.PluginId);
@@ -324,6 +405,20 @@ public sealed class EngineService : IDisposable
         }
     }
 
+    // プラグイン画面などから届いた変更を「未保存の変更」に数える。
+    // OSC で届いたもの、読み込み直後の通知、出力パラメータ（メーターなど）は数えない
+    private void NoteEngineChange(EngineCallbackEventArgs e)
+    {
+        if (Modified || e.FromOsc || _suppress || Environment.TickCount64 < _quietUntil) return;
+        if (e.Value1 >= 0)
+        {
+            if (e.PluginId >= _engine.PluginCount) return;
+            if (_engine.GetParameterInfo(e.PluginId, (uint)e.Value1)?.Type != ParameterType.Input) return;
+        }
+        else if (e.Value1 is not (ParamActive or ParamDryWet or ParamVolume)) return;
+        MarkModified();
+    }
+
     private void ShiftVisibleAfterRemove(uint removed)
     {
         var shifted = _visibleUis.Where(i => i != removed).Select(i => i > removed ? i - 1 : i).ToList();
@@ -331,7 +426,11 @@ public sealed class EngineService : IDisposable
         foreach (var i in shifted) _visibleUis.Add(i);
     }
 
-    private void Raise(string name, object? data) => EventRaised?.Invoke(name, data);
+    private void Raise(string name, object? data)
+    {
+        if (name == "error") AppLog.Error("画面に出したエラー: " + JsonSerializer.Serialize(data, SettingsStore.Json).ReplaceLineEndings(" "));
+        EventRaised?.Invoke(name, data);
+    }
 
     // ---- 状態の組み立て -------------------------------------------------------------
 
@@ -345,7 +444,8 @@ public sealed class EngineService : IDisposable
                 running ? _engine.OscUrlTcp : null, running ? _engine.OscUrlUdp : null),
             ProjectPath, LastError,
             running ? _engine.AudioInputCount : 0, running ? _engine.AudioOutputCount : 0, _startPending,
-            running ? _engine.GetExternalAudioPortNames(true) : [], running ? _engine.GetExternalAudioPortNames(false) : []);
+            running ? _engine.GetExternalAudioPortNames(true) : [], running ? _engine.GetExternalAudioPortNames(false) : [],
+            Modified, _inputActive, _outputActive);
     }
 
     private string ParamText(uint pid, uint paramId, double value)
@@ -407,7 +507,11 @@ public sealed class EngineService : IDisposable
 
     // ---- ブリッジから呼ばれる操作 ---------------------------------------------------
 
-    public object GetState() => new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins() };
+    public object GetState()
+    {
+        _lastRuntime = (-1, 0); // 画面が読み込み直されたら、負荷と音切れを送り直す
+        return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins() };
+    }
 
     public List<DriverDto> ListDrivers()
     {
@@ -465,6 +569,7 @@ public sealed class EngineService : IDisposable
 
     public EngineStateDto ApplyAudioSettings(AppSettings s)
     {
+        var before = ProjectSettings.From(Settings);
         Settings.Driver = s.Driver;
         Settings.Device = s.Device;
         Settings.SampleRate = s.SampleRate;
@@ -472,6 +577,7 @@ public sealed class EngineService : IDisposable
         Settings.OscEnabled = s.OscEnabled;
         Settings.OscTcpPort = s.OscTcpPort;
         Settings.OscUdpPort = s.OscUdpPort;
+        Settings.OscAllowRemote = s.OscAllowRemote;
         Settings.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
 
         _suppress = true;
@@ -494,6 +600,7 @@ public sealed class EngineService : IDisposable
             _suppress = false;
         }
         SaveSettings();
+        if (before != ProjectSettings.From(Settings)) MarkModified(); // プロジェクトに入る設定が変わった
         _pluginsDirty = true;
         _engineDirty = false;
         var state = GetEngineState();
@@ -607,7 +714,11 @@ public sealed class EngineService : IDisposable
             _ => throw new ArgumentException("未対応のプラグイン種別: " + type),
         };
         if (!_engine.AddPlugin(t, path, null, label))
+        {
+            AppLog.Error($"プラグインを追加できません: {type} {path} {label} : {_engine.LastError}");
             throw new InvalidOperationException(_engine.LastError ?? "プラグインを追加できませんでした。");
+        }
+        MarkModified();
         _pluginsDirty = true;
         return GetPlugins();
     }
@@ -634,6 +745,7 @@ public sealed class EngineService : IDisposable
     {
         CheckPlugin(pluginId);
         if (!_engine.RemovePlugin((uint)pluginId)) throw new InvalidOperationException("プラグインを削除できませんでした。");
+        MarkModified();
         _pluginsDirty = true;
         return GetPlugins();
     }
@@ -655,6 +767,7 @@ public sealed class EngineService : IDisposable
             if (a) _visibleUis.Add((uint)next);
             if (b) _visibleUis.Add((uint)cur);
             cur = next;
+            MarkModified();
         }
         _pluginsDirty = true;
         return GetPlugins();
@@ -665,14 +778,15 @@ public sealed class EngineService : IDisposable
         CheckPlugin(pluginId);
         if (paramId < 0 || paramId >= _engine.GetParameterCount((uint)pluginId)) throw new ArgumentException("存在しないパラメータ ID: " + paramId);
         _engine.SetParameterValue((uint)pluginId, (uint)paramId, value);
+        MarkModified();
         return ParamText((uint)pluginId, (uint)paramId, value);
     }
 
-    public void SetActive(int pluginId, bool active) { CheckPlugin(pluginId); _engine.SetActive((uint)pluginId, active); }
+    public void SetActive(int pluginId, bool active) { CheckPlugin(pluginId); _engine.SetActive((uint)pluginId, active); MarkModified(); }
 
-    public void SetVolume(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetVolume((uint)pluginId, value); }
+    public void SetVolume(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetVolume((uint)pluginId, value); MarkModified(); }
 
-    public void SetDryWet(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetDryWet((uint)pluginId, value); }
+    public void SetDryWet(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetDryWet((uint)pluginId, value); MarkModified(); }
 
     public void ShowPluginUi(int pluginId, bool show)
     {
@@ -720,6 +834,8 @@ public sealed class EngineService : IDisposable
             try { File.Delete(tmp); } catch { }
         }
         SetProject(path);
+        ClearModified();
+        AppLog.Info("プロジェクトを保存した: " + path);
         return path;
     }
 
@@ -772,6 +888,8 @@ public sealed class EngineService : IDisposable
         }
         _visibleUis.Clear();
         SetProject(path);
+        ClearModified();
+        AppLog.Info("プロジェクトを開いた: " + path);
         _pluginsDirty = true;
         return new { engine = GetEngineState(), plugins = GetPlugins(), settings = Settings };
     }
@@ -782,6 +900,7 @@ public sealed class EngineService : IDisposable
         _engine.RemoveAllPlugins();
         _visibleUis.Clear();
         SetProject(null);
+        ClearModified();
         _pluginsDirty = true;
         return GetPlugins();
     }

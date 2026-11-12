@@ -62,10 +62,13 @@ public class EngineTests
         Assert.Equal(2.5f, engine.GetParameterValue(0, 0), 0.001f);
     }
 
-    [Fact]
-    public void Osc_SetParameterValue_IsAppliedOnIdle()
+    // この PC からの OSC は、「この PC からだけ受け付ける」設定でも通る
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Osc_SetParameterValue_IsAppliedOnIdle(bool localOnly)
     {
-        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0, OscLocalOnly = localOnly });
         Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
 
         string? url = engine.OscUrlUdp;
@@ -91,6 +94,83 @@ public class EngineTests
             Thread.Sleep(10);
         }
         Assert.Equal(0.75f, value, 0.001f);
+    }
+
+    private static bool SendOscAndWait(CarlaEngine engine, byte[] packet, Func<bool> done)
+    {
+        int port = new Uri(engine.OscUrlUdp!).Port;
+        using (var udp = new UdpClient())
+            udp.Send(packet, packet.Length, new IPEndPoint(IPAddress.Loopback, port));
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline)
+        {
+            engine.Idle();
+            if (done()) return true;
+            Thread.Sleep(10);
+        }
+        return false;
+    }
+
+    // この PC の LAN 側のアドレス宛てに送ると、送信元もそのアドレスになる（ループバックではない）。
+    // 「この PC からだけ」の設定では無視され、オフなら届く。LAN のアドレスが無い環境では何も確かめない。
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Osc_FromNonLoopbackAddress_FollowsLocalOnlyOption(bool localOnly, bool expectApplied)
+    {
+        IPAddress? lan = null;
+        foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+            if (nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+            foreach (var ua in nic.GetIPProperties().UnicastAddresses)
+                if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address)) { lan = ua.Address; break; }
+            if (lan is not null) break;
+        }
+        if (lan is null) return;
+
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0, OscLocalOnly = localOnly });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        engine.SetParameterValue(0, 0, 0.25f);
+        int port = new Uri(engine.OscUrlUdp!).Port;
+
+        byte[] packet = OscPacket.EncodeIntFloat($"/{ClientName}/0/set_parameter_value", 0, 0.75f);
+        using (var udp = new UdpClient(new IPEndPoint(lan, 0)))
+            udp.Send(packet, packet.Length, new IPEndPoint(lan, port));
+
+        // 無視される場合も、届く場合と同じだけ待ってから判定する
+        var deadline = DateTime.UtcNow.AddSeconds(expectApplied ? 3 : 1);
+        float value = 0.25f;
+        while (DateTime.UtcNow < deadline)
+        {
+            engine.Idle();
+            value = engine.GetParameterValue(0, 0);
+            if (expectApplied && Math.Abs(value - 0.75f) < 0.001f) break;
+            Thread.Sleep(10);
+        }
+        Assert.Equal(expectApplied ? 0.75f : 0.25f, value, 0.001f);
+    }
+
+    // 送信側によって値の型が違う（整数・小数・真偽値）ので、どれでも受け付ける
+    [Fact]
+    public void Osc_SetActiveAndVolume_AcceptAnyNumericType()
+    {
+        const int paramActive = -2, paramVolume = -4;
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        bool Active() => engine.GetInternalParameterValue(0, paramActive) >= 0.5f;
+        string addr = $"/{ClientName}/0/";
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_active", 'i', 1), Active));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_active", 'f', 0f), () => !Active()));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_active", 'T'), Active));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_active", 'F'), () => !Active()));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_active", 'f', 1f), Active));
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_volume", 'f', 0.5f),
+            () => Math.Abs(engine.GetInternalParameterValue(0, paramVolume) - 0.5f) < 0.001f));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr + "set_volume", 'i', 1),
+            () => Math.Abs(engine.GetInternalParameterValue(0, paramVolume) - 1f) < 0.001f));
     }
 
     // 引数を 1 つしか送れない送信側（Stream Deck の OSC Remote など）向けの形
@@ -241,6 +321,172 @@ public class EngineTests
         using var started = StartDummy();
         Assert.True(started.Stop(), started.LastError);
         Assert.False(started.ReadRackPeaks(peaks));
+    }
+
+    [Fact]
+    public void RackActive_SetAndGet_AreIndependentAndResetOnRestart()
+    {
+        using var engine = new CarlaEngine();
+        Assert.False(engine.GetRackActive(true));
+        Assert.False(engine.GetRackActive(false));
+        Assert.False(engine.SetRackActive(true, false));
+
+        Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
+        Assert.True(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(false));
+
+        Assert.True(engine.SetRackActive(true, false));
+        Assert.False(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(false));
+
+        Assert.True(engine.SetRackActive(false, false));
+        Assert.True(engine.SetRackActive(true, true));
+        Assert.True(engine.GetRackActive(true));
+        Assert.False(engine.GetRackActive(false));
+
+        Assert.True(engine.SetRackActive(true, false));
+        Assert.True(engine.Stop(), engine.LastError);
+        Assert.False(engine.GetRackActive(true));
+        Assert.False(engine.GetRackActive(false));
+
+        Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
+        Assert.True(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(false));
+    }
+
+    [Fact]
+    public void Osc_RackSetActive_AcceptsNumericTypes()
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        string addr = $"/{ClientName}/input/set_active";
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'i', 0), () => !engine.GetRackActive(true)));
+        Assert.True(engine.GetRackActive(false));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'f', 1f), () => engine.GetRackActive(true)));
+
+        string outAddr = $"/{ClientName}/output/set_active";
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(outAddr, 'F'), () => !engine.GetRackActive(false)));
+        Assert.True(engine.GetRackActive(true));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(outAddr, 'T'), () => engine.GetRackActive(false)));
+    }
+
+    [Fact]
+    public void Osc_RackToggleActive_NoArgOrNonZeroToggles_ZeroDoesNothing()
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        string toggle = $"/{ClientName}/output/toggle_active";
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs(toggle), () => !engine.GetRackActive(false)));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(toggle, 'i', 1), () => engine.GetRackActive(false)));
+
+        // 引数 0 は何もしない。同じ送信元からの UDP は順に処理されるので、後続の input/set_active が
+        // 反映された時点で、先行する toggle (0) も処理済み。
+        byte[] zero = OscPacket.EncodeSingle(toggle, 'i', 0);
+        byte[] sentinel = OscPacket.EncodeSingle($"/{ClientName}/input/set_active", 'i', 0);
+        int port = new Uri(engine.OscUrlUdp!).Port;
+        using (var udp = new UdpClient())
+        {
+            udp.Send(zero, zero.Length, new IPEndPoint(IPAddress.Loopback, port));
+            udp.Send(sentinel, sentinel.Length, new IPEndPoint(IPAddress.Loopback, port));
+        }
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline && engine.GetRackActive(true))
+        {
+            engine.Idle();
+            Thread.Sleep(10);
+        }
+        Assert.False(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(false));
+
+        // 入力側も引数なしで切り替わる
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs($"/{ClientName}/input/toggle_active"), () => engine.GetRackActive(true)));
+    }
+
+    [Fact]
+    public void Osc_PluginToggleActive_FlipsWithBoolOrNoArg()
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        const int paramActive = -2;
+        bool Active() => engine.GetInternalParameterValue(0, paramActive) >= 0.5f;
+        string addr = $"/{ClientName}/0/toggle_active";
+
+        bool start = Active();
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'T'), () => Active() != start));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs(addr), () => Active() == start));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'T'), () => Active() != start));
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeNoArgs(addr), () => Active() == start));
+    }
+
+    [Fact]
+    public void CallbackFromOsc_IsTrueOnlyForOscDrivenChanges()
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        var events = new System.Collections.Concurrent.ConcurrentQueue<EngineCallbackEventArgs>();
+        engine.Callback += (_, e) => events.Enqueue(e);
+
+        // プラグイン追加（OSC なし）
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        Assert.Contains(events, e => e.Action == EngineCallbackOpcode.PluginAdded);
+        Assert.All(events, e => Assert.False(e.FromOsc, $"{e.Action}"));
+
+        // API 呼び出し
+        events.Clear();
+        engine.SetActive(0, false);
+        // API からの変更ではコールバックは来ない（来た場合も OSC 由来にはならない）
+        Assert.All(events, e => Assert.False(e.FromOsc, $"{e.Action}"));
+
+        // OSC
+        events.Clear();
+        float before = engine.GetParameterValue(0, 0);
+        Assert.NotEqual(0.75f, before, 0.001f);
+        byte[] packet = OscPacket.EncodeIntFloat($"/{ClientName}/0/set_parameter_value", 0, 0.75f);
+        Assert.True(SendOscAndWait(engine, packet, () => Math.Abs(engine.GetParameterValue(0, 0) - 0.75f) < 0.001f));
+        var oscEvents = events.Where(e => e.Action == EngineCallbackOpcode.ParameterValueChanged && e.PluginId == 0).ToList();
+        Assert.NotEmpty(oscEvents);
+        Assert.All(oscEvents, e => Assert.True(e.FromOsc));
+
+        // OSC の処理が終わった後の API 呼び出しは false に戻る
+        events.Clear();
+        engine.SetParameterValue(0, 0, 1.5f);
+        Assert.All(events, e => Assert.False(e.FromOsc, $"{e.Action}"));
+    }
+
+    [Fact]
+    public void SetLogFile_CreatesFile()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"carlahost-log-{Guid.NewGuid():N}.log");
+        try
+        {
+            Assert.False(CarlaEngine.SetLogFile(""));
+            Assert.True(CarlaEngine.SetLogFile(path));
+            using var engine = StartDummy();
+            Assert.True(engine.Stop(), engine.LastError);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            // stdout/stderr として開いたままなので削除に失敗することがある
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
+    public void GetRuntimeInfo_ReturnsValuesWhileRunning()
+    {
+        using var engine = new CarlaEngine();
+        Assert.Equal((0f, 0u), engine.GetRuntimeInfo());
+
+        Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
+        Thread.Sleep(100);
+        var (load, xruns) = engine.GetRuntimeInfo();
+        Assert.InRange(load, 0f, 100f);
+        Assert.InRange(xruns, 0u, uint.MaxValue);
+        engine.ClearXruns();
+        Assert.Equal(0u, engine.GetRuntimeInfo().Xruns);
+
+        Assert.True(engine.Stop(), engine.LastError);
+        Assert.Equal((0f, 0u), engine.GetRuntimeInfo());
     }
 
     [Fact]

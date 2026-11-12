@@ -924,6 +924,30 @@ CARLA_API_EXPORT float carla_get_output_peak_value(CarlaHostHandle handle, uint 
 CARLA_API_EXPORT bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginId, float* out);
 
 /*!
+ * Turn the rack input or output on or off. Off means silence (faded within one block). Both start on.
+ * @return false if the engine is not running, otherwise true
+ */
+CARLA_API_EXPORT bool carla_set_rack_active(CarlaHostHandle handle, bool isInput, bool active);
+
+/*!
+ * Whether the rack input or output is on. Returns false if the engine is not running.
+ */
+CARLA_API_EXPORT bool carla_get_rack_active(CarlaHostHandle handle, bool isInput);
+
+/*!
+ * Whether the engine is currently handling incoming OSC messages (true only inside carla_engine_idle()'s OSC receive).
+ * Returns false if the engine is not running or OSC is not available.
+ */
+CARLA_API_EXPORT bool carla_is_handling_osc(CarlaHostHandle handle);
+
+/*!
+ * Redirect this library's stdout and stderr to a file (append mode, unbuffered). Applies to the whole process.
+ * @param utf8Path File path in UTF-8
+ * @return false if the path is null or empty, or the file cannot be opened
+ */
+CARLA_API_EXPORT bool carla_set_log_file(const char* utf8Path);
+
+/*!
  * Render a plugin's inline display.
  * @param pluginId Plugin
  */

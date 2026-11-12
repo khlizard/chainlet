@@ -31,11 +31,19 @@ export function oscLine(text, label = "OSC アドレスをコピー") {
 const METHODS = [
   ["set_parameter_value i f", "パラメータ番号、実値（正規化値ではない）"],
   ["set_parameter_value/<番号> f", "値を1つしか送れない送信側向け。整数や真偽値でもよい"],
-  ["set_active i", "0（バイパス）または 1"],
+  ["set_active i", "0（バイパス）または 1。小数や真偽値でもよい"],
+  ["toggle_active", "押すたびに ON/OFF を切り替える。引数なし、または 0 以外の値（0 は無視）"],
   ["set_volume f", "0〜1.27"],
   ["set_drywet f", "0〜1"],
   ["note_on i i i", "チャンネル、ノート、ベロシティ"],
   ["note_off i i", "チャンネル、ノート"],
+];
+
+const IO_METHODS = [
+  ["input/set_active i", "入力の OFF（0＝無音）/ ON（1）"],
+  ["output/set_active i", "出力の OFF（0＝無音）/ ON（1）"],
+  ["input/toggle_active", "入力を押すたびに切り替える"],
+  ["output/toggle_active", "出力を押すたびに切り替える"],
 ];
 
 export function oscPanel() {
@@ -57,5 +65,12 @@ export function oscPanel() {
     h("thead", null, h("tr", null, h("th", { scope: "col" }, "アドレスと引数"), h("th", { scope: "col" }, "引数の意味"))),
     h("tbody", null, METHODS.map(([m, d]) => h("tr", null, h("td", { class: "addr" }, `/${client}/<pluginId>/${m}`), h("td", null, d)))));
   sec.append(table);
+
+  // ラック全体の入力・出力（OFF は無音）
+  const io = h("table", { class: "cheat" },
+    h("caption", { class: "visually-hidden" }, "入力・出力の OSC メソッド"),
+    h("thead", null, h("tr", null, h("th", { scope: "col" }, "アドレスと引数"), h("th", { scope: "col" }, "動作"))),
+    h("tbody", null, IO_METHODS.map(([m, d]) => h("tr", null, h("td", { class: "addr" }, `/${client}/${m}`), h("td", null, d)))));
+  sec.append(io);
   return sec;
 }

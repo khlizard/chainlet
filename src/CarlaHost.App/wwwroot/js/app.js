@@ -19,6 +19,10 @@ onEvent("pluginStateChanged", (d) => {
   emit("pluginState");
 });
 onEvent("levels", onLevels);
+onEvent("runtime", (d) => {
+  store.runtime = d;
+  emit("runtime");
+});
 onEvent("error", (d) => showError(d?.message || "不明なエラー"));
 
 initTopbar();

@@ -1,6 +1,7 @@
 export const store = {
   engine: null,
   settings: null,
+  runtime: null, // { load, xruns }（処理負荷 % と音切れの回数）
   plugins: [],
   selectedId: null,
   confirmRemoveId: null,

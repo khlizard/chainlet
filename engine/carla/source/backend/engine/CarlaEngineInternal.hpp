@@ -302,6 +302,8 @@ struct CarlaEngine::ProtectedData {
 #endif
     float peaks[4];
     float rackPeaksHold[4];
+    bool  rackInputActive, rackOutputActive;
+    float rackInGain, rackOutGain;
 
     CarlaMutex pluginsToDeleteMutex;
     std::vector<CarlaPluginPtr> pluginsToDelete;

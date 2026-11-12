@@ -32,6 +32,15 @@ internal static class OscPacket
         return ms.ToArray();
     }
 
+    /// <summary>アドレスのみ（型タグ ","、引数なし）のメッセージを作る。</summary>
+    public static byte[] EncodeNoArgs(string address)
+    {
+        using var ms = new MemoryStream();
+        WriteString(ms, address);
+        WriteString(ms, ",");
+        return ms.ToArray();
+    }
+
     /// <summary>OSC 文字列: null 終端し、4 バイト境界までパディングする。</summary>
     private static void WriteString(MemoryStream ms, string s)
     {

@@ -22,6 +22,43 @@ public partial class MainWindow : Window
         ApplyTheme();
         SourceInitialized += (_, _) => ApplyTheme(); // タイトルバーはウィンドウハンドルができてから
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        StartActivationListener();
+    }
+
+    private volatile bool _closed;
+
+    // 2 つ目の Chainlet が起動されたら（Program が合図を立てる）、このウィンドウを前に出す
+    private void StartActivationListener()
+    {
+        if (Program.ActivateSignal is not { } signal) return;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                while (signal.WaitOne())
+                {
+                    if (_closed) break;
+                    Dispatcher.BeginInvoke(BringToFront);
+                }
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or AbandonedMutexException)
+            {
+            }
+        })
+        { IsBackground = true, Name = "activate-listener" };
+        thread.Start();
+    }
+
+    private void BringToFront()
+    {
+        if (_closed) return;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        // ほかのアプリが前面にあると Activate だけでは前に出ないことがあるので、一度だけ最前面にして戻す
+        Topmost = true;
+        Topmost = false;
+        Focus();
     }
 
     private static bool AppsUseLightTheme()
@@ -144,6 +181,27 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        // 未保存の変更があれば確かめる。画面（WebView2）が動かなくても閉じられるように、標準のダイアログを使う
+        if (_service is { Modified: true } sv)
+        {
+            var answer = MessageBox.Show(this, "プロジェクトに未保存の変更があります。保存しますか？", Title,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+            if (answer == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    if (sv.SaveProject(false) is null) { e.Cancel = true; return; } // 保存先の選択を取り消した
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "保存できませんでした:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                    e.Cancel = true;
+                    return;
+                }
+            }
+        }
+        _closed = true;
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _bridge?.Detach();
         _service?.Dispose();

@@ -12,9 +12,10 @@
   <header class="topbar" id="topbar">
     <h1 class="app-name">Chainlet</h1>
     <div class="engine-status" id="engine-status"></div>
+    <div class="engine-status" id="runtime-status"></div>
     <div class="io-meters" id="io-meters">
-      <span class="io-meter"><span>入力</span><span class="meter" data-meter="in" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
-      <span class="io-meter"><span>出力</span><span class="meter" data-meter="out" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
+      <span class="io-meter"><span>入力</span><button type="button" class="btn toggle" role="switch" id="in-active" aria-checked="true" aria-label="入力 ON">ON</button><span class="meter" data-meter="in" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
+      <span class="io-meter"><span>出力</span><button type="button" class="btn toggle" role="switch" id="out-active" aria-checked="true" aria-label="出力 ON">ON</button><span class="meter" data-meter="out" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
     </div>
     <button type="button" class="btn" id="osc-status"></button>
     <span class="project-name" id="project-name"></span>
@@ -102,6 +103,10 @@
               <label for="au-tcp">TCP ポート（1024〜65535）</label>
               <input type="number" id="au-tcp" min="1024" max="65535" step="1" required>
             </div>
+          </div>
+          <div class="field check-field">
+            <input type="checkbox" id="au-osc-remote">
+            <label for="au-osc-remote">他の機器からの OSC を受け付ける（オフのときはこの PC からだけ）</label>
           </div>
           <div class="field">
             <label for="au-client">クライアント名（OSC アドレスの先頭）</label>

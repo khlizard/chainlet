@@ -1122,6 +1122,43 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
 
         processed = true;
     }
+
+    // nothing was processed (empty rack, or every plugin was busy): pass the input through instead of silence
+    if (! processed)
+    {
+        carla_copyFloats(outBufReal[0], inBuf0, frames);
+        carla_copyFloats(outBufReal[1], inBuf1, frames);
+    }
+}
+
+// Apply the rack input/output on-off state to a stereo buffer pair. A change is faded linearly over the block.
+// Real-time safe: no allocation, no locking.
+static void applyRackActiveGain(float* const buf0, float* const buf1, const uint32_t frames,
+                                const bool active, float& currentGain) noexcept
+{
+    const float target = active ? 1.0f : 0.0f;
+
+    if (currentGain == target)
+    {
+        if (target == 0.0f)
+        {
+            carla_zeroFloats(buf0, frames);
+            carla_zeroFloats(buf1, frames);
+        }
+        return;
+    }
+
+    const float start = currentGain;
+    const float delta = target - start;
+
+    for (uint32_t i = 0; i < frames; ++i)
+    {
+        const float gain = start + delta * static_cast<float>(i + 1) / static_cast<float>(frames);
+        buf0[i] *= gain;
+        buf1[i] *= gain;
+    }
+
+    currentGain = target;
 }
 
 void RackGraph::processHelper(CarlaEngine::ProtectedData* const data, const float* const* const inBuf, float* const* const outBuf, const uint32_t frames)
@@ -1183,11 +1220,15 @@ void RackGraph::processHelper(CarlaEngine::ProtectedData* const data, const floa
         carla_zeroFloats(audioBuffers.inBuf[1], frames);
     }
 
+    applyRackActiveGain(audioBuffers.inBuf[0], audioBuffers.inBuf[1], frames, data->rackInputActive, data->rackInGain);
+
     carla_zeroFloats(audioBuffers.outBuf[0], frames);
     carla_zeroFloats(audioBuffers.outBuf[1], frames);
 
     // process
     process(data, const_cast<const float**>(audioBuffers.inBuf), audioBuffers.outBuf, frames);
+
+    applyRackActiveGain(audioBuffers.outBuf[0], audioBuffers.outBuf[1], frames, data->rackOutputActive, data->rackOutGain);
 
     // accumulate rack-level peak hold values (inL, inR, outL, outR)
     {

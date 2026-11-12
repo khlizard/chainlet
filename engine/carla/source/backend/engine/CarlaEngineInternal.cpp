@@ -411,6 +411,8 @@ CarlaEngine::ProtectedData::ProtectedData(CarlaEngine* const engine)
       nextAction()
 {
     carla_zeroFloats(rackPeaksHold, 4);
+    rackInputActive = rackOutputActive = true;
+    rackInGain = rackOutGain = 1.0f;
 #ifdef BUILD_BRIDGE_ALTERNATIVE_ARCH
     plugins[0].plugin = nullptr;
     carla_zeroStructs(plugins[0].peaks, 1);
@@ -504,6 +506,8 @@ bool CarlaEngine::ProtectedData::init(const char* const clientName)
 #ifndef BUILD_BRIDGE_ALTERNATIVE_ARCH
     plugins = new EnginePluginData[maxPluginNumber];
     carla_zeroFloats(rackPeaksHold, 4);
+    rackInputActive = rackOutputActive = true;
+    rackInGain = rackOutGain = 1.0f;
     xruns = 0;
     dspLoad = 0.0f;
 #endif
@@ -532,6 +536,8 @@ void CarlaEngine::ProtectedData::close()
 #endif
 
     carla_zeroFloats(rackPeaksHold, 4);
+    rackInputActive = rackOutputActive = true;
+    rackInGain = rackOutGain = 1.0f;
 
     aboutToClose    = false;
     curPluginCount  = 0;

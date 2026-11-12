@@ -1,12 +1,21 @@
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using CarlaHost.Core;
 using CarlaHost.Interop;
 
 namespace CarlaHost.App;
 
 public static class Program
 {
+    // 二重起動の判定と、2 つ目から 1 つ目への「前に出て」の合図（どちらもログオン中のセッション内で共有）
+    private const string InstanceMutexName = @"Local\Chainlet.SingleInstance";
+    private const string ActivateEventName = @"Local\Chainlet.Activate";
+
+    /// <summary>2 つ目が起動されたときに立つ合図。MainWindow が待ち受けてウィンドウを前に出す。</summary>
+    public static EventWaitHandle? ActivateSignal { get; private set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -16,9 +25,59 @@ public static class Program
         if (args.Length == 2 && args[0] == "--scan-vst3")
             return ScanVst3(args[1]); // WPF のオブジェクトは一切作らない
 
+        // 2 つ目を起動すると ASIO と OSC のポートを取り合うので、動いている方を前に出して終わる
+        using var mutex = new Mutex(initiallyOwned: true, InstanceMutexName, out bool first);
+        if (!first)
+        {
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(ActivateEventName, out var signal))
+                    using (signal) signal.Set();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+            return 0;
+        }
+        ActivateSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+
+        InitLogging();
         var app = new App();
+        app.DispatcherUnhandledException += (_, e) => AppLog.Error("未処理の例外（画面スレッド）", e.Exception);
         app.InitializeComponent();
-        return app.Run();
+        int code = app.Run();
+        AppLog.Info("終了");
+        ActivateSignal.Dispose();
+        ActivateSignal = null;
+        return code;
+    }
+
+    private static void InitLogging()
+    {
+        string dir = Path.Combine(AppPaths.Local, "logs");
+        AppLog.Init(dir);
+        string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
+        AppLog.Info($"起動 Chainlet {version}（{AppContext.BaseDirectory}）");
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Error("未処理の例外", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Error("未処理の例外（タスク）", e.Exception);
+            e.SetObserved();
+        };
+
+        // エンジン（Carla）の標準出力・標準エラーは、画面のあるアプリでは行き先が無いのでファイルへ向ける
+        try
+        {
+            string engineLog = Path.Combine(dir, "engine.log");
+            AppLog.Rotate(engineLog);
+            if (!CarlaEngine.SetLogFile(engineLog)) AppLog.Error("エンジンのログを開けませんでした: " + engineLog);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or IOException)
+        {
+            AppLog.Error("エンジンのログを設定できませんでした", ex);
+        }
     }
 
     /// <summary>VST3 の中身を読んで JSON を標準出力へ書き、すぐにプロセスを終える（アンロードでクラッシュするプラグイン対策）。</summary>

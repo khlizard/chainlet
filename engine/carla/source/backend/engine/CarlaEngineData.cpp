@@ -228,6 +228,7 @@ EngineOptions::EngineOptions() noexcept
 # endif
       oscPortTCP(22752),
       oscPortUDP(22752),
+      oscLocalOnly(false),
 #endif
       pathAudio(nullptr),
       pathMIDI(nullptr),

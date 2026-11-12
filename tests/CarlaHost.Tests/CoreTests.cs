@@ -64,6 +64,7 @@ public class CoreTests : IDisposable
         File.WriteAllText(path, content);
         var s = SettingsStore.Load(path);
         Assert.True(s.OscEnabled);
+        Assert.False(s.OscAllowRemote); // 既定はこの PC からだけ
         Assert.Equal(22752, s.OscTcpPort);
         Assert.Equal("Chainlet", s.ClientName);
 
@@ -167,6 +168,31 @@ public class CoreTests : IDisposable
         Assert.False(a.SameEngineSettings(a with { Device = "E" }));
         Assert.False(a.SameEngineSettings(a with { OscUdpPort = 9000 }));
         Assert.False(a.SameEngineSettings(a with { ClientName = "Other" }));
+    }
+
+    [Fact]
+    public void AppLog_AppendsOneLinePerEntry_AndRotatesLargeFiles()
+    {
+        string dir = Path.Combine(_dir, "logs");
+        Directory.CreateDirectory(dir);
+        string log = Path.Combine(dir, "chainlet.log");
+        File.WriteAllBytes(log, new byte[AppLog.MaxBytes + 1]); // 前回までのログが大きくなっている
+
+        AppLog.Init(dir);
+        Assert.True(File.Exists(log + ".old"));
+        Assert.Equal(AppLog.MaxBytes + 1, new FileInfo(log + ".old").Length);
+
+        AppLog.Info("一行目");
+        AppLog.Error("失敗\n二行に見える内容", new InvalidOperationException("理由"));
+        string[] lines = File.ReadAllLines(log);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("INFO  一行目", lines[0]);
+        Assert.Contains("ERROR 失敗/二行に見える内容", lines[1]);
+        Assert.Contains("理由", lines[1]);
+
+        // 小さいファイルは回さない
+        AppLog.Rotate(log);
+        Assert.True(File.Exists(log));
     }
 
     [Fact]

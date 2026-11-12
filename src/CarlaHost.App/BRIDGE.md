@@ -33,6 +33,8 @@ type EngineState = {
   clientName: string;        // OSC アドレスの先頭（既定 "Chainlet"）
   osc: { enabled: boolean; tcpPort: number; udpPort: number; urlTcp: string | null; urlUdp: string | null };
   projectPath: string | null;
+  modified: boolean;         // 保存していない変更があるか（OSC で届いた変更は数えない）
+  inputActive: boolean; outputActive: boolean;   // ラックの入力・出力の ON/OFF（OFF は無音）。保存されず、起動のたびに true
   lastError: string | null;
   inputChannels: number;     // デバイスの音声入力チャンネル数（停止中は 0）
   outputChannels: number;    // デバイスの音声出力チャンネル数（停止中は 0）
@@ -44,6 +46,7 @@ type EngineState = {
 type Settings = {            // %APPDATA%\Chainlet\settings.json
   driver: string; device: string; sampleRate: number | null; bufferSize: number | null;
   oscEnabled: boolean; oscTcpPort: number; oscUdpPort: number;   // 既定 true / 22752 / 22752
+  oscAllowRemote: boolean;   // 他の機器からの OSC も受け付けるか。既定 false（この PC からだけ）。プロジェクトには入らない
   clientName: string;        // 既定 "Chainlet"
   pluginFolders: string[];   // プラグイン一覧を作るフォルダ
   lastProject: string | null;
@@ -82,9 +85,11 @@ type PluginFile = {
 |---|---|---|
 | `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[] }` |
 | `setTheme` | `{ theme }`（"auto" / "light" / "dark"。それ以外はエラー） | `Settings`（保存し、ページの配色（`prefers-color-scheme`）とタイトルバーをその場で切り替える） |
+| `setRackActive` | `{ target: "input" \| "output", active: boolean }` | `null`（ラックの入力または出力を ON/OFF。OSC で変わったときは `engineState` で届く） |
+| `clearXruns` | — | `null`（音切れの回数を 0 に戻す） |
 | `listDrivers` | — | `Driver[]`（ASIO で動作中は、ASIO のデバイス一覧に起動前に読んだ値を返す） |
 | `getDeviceInfo` | `{ driverIndex, device }` | `DeviceInfo \| null`（ASIO で動作中の ASIO デバイスは、起動前に読んだ値。読んでいないデバイスは `null`） |
-| `applyAudioSettings` | `{ driver, device, sampleRate, bufferSize, oscEnabled, oscTcpPort, oscUdpPort, clientName }` | `EngineState`（エンジンを再起動。プラグイン構成は保持する） |
+| `applyAudioSettings` | `{ driver, device, sampleRate, bufferSize, oscEnabled, oscTcpPort, oscUdpPort, oscAllowRemote, clientName }` | `EngineState`（エンジンを再起動。プラグイン構成は保持する） |
 | `setAudioRouting` | `{ inputLeft, inputRight, outputLeft, outputRight }`（0 以上の整数。負数はエラー） | `Settings`（保存し、エンジンを再起動せずその場でつなぎ直す。エンジン起動・プロジェクト読み込みのたびに自動で再適用する） |
 | `listPluginFiles` | — | `PluginFile[]`（`settings.pluginFolders` を走査。VST3 は中のプラグインを列挙するため別プロセスで開き、1 ファイルが複数項目になる。結果は `%LOCALAPPDATA%\Chainlet\vst3-classes.json` にキャッシュ。VST2 / CLAP は読み込まない。VST3 が読み取れたプラグインと名前が同じ VST2 は含めない） |
 | `setPluginFolders` | `{ folders: string[] }` | `Settings` |
@@ -112,6 +117,7 @@ type PluginFile = {
 | `pluginStateChanged` | `{ pluginId, active, volume, dryWet, uiVisible }` | 有効・音量・Dry/Wet・画面表示の変化 |
 | `error` | `{ message }` | エンジンからのエラー |
 | `levels` | `{ rack: [inL, inR, outL, outR], plugins: [outL, outR][] }` | 音量ゲージ用のピーク値。線形 0〜1（1.0 で頭打ち）、前回送ってからの最大値。動作中に約 25 回/秒。`plugins` はラックの順。無音が続く間は 0 を 1 回送ったあと送らない |
+| `runtime` | `{ load: number, xruns: number }` | 処理負荷（%、整数）と音切れの回数。動作中に約 1 秒ごと、変わったときだけ |
 
 ## OSC アドレス（UI の表示用）
 
@@ -120,4 +126,5 @@ type PluginFile = {
 - `set_parameter_value i f`（パラメータ番号、実値。正規化値ではない）
 - `set_parameter_value/<パラメータ番号> f`（値を 1 つしか送れない送信側向け。値は `f` / `i` / `T` / `F` のどれでもよい）
 - `set_active i`（0 = バイパス / 1 = 有効）、`set_volume f`、`set_drywet f`
+- 数値の引数は、どのメソッドでも `i` / `f` / `T` / `F` のどれで送ってもよい（送信側によって型が違うため）
 - `note_on i i i`（チャンネル、ノート、ベロシティ）、`note_off i i`

@@ -86,6 +86,7 @@ function syncOsc() {
   const on = $("#au-osc").checked;
   $("#au-udp").disabled = !on;
   $("#au-tcp").disabled = !on;
+  $("#au-osc-remote").disabled = !on;
 }
 
 function init() {
@@ -122,6 +123,7 @@ async function apply(ev) {
     oscEnabled: $("#au-osc").checked,
     oscTcpPort: Number($("#au-tcp").value),
     oscUdpPort: Number($("#au-udp").value),
+    oscAllowRemote: $("#au-osc-remote").checked,
     clientName: $("#au-client").value.trim(),
   };
   let result;
@@ -159,6 +161,7 @@ export async function openAudio() {
   $("#au-osc").checked = s.oscEnabled ?? e.osc?.enabled ?? true;
   $("#au-udp").value = s.oscUdpPort ?? e.osc?.udpPort ?? 22752;
   $("#au-tcp").value = s.oscTcpPort ?? e.osc?.tcpPort ?? 22752;
+  $("#au-osc-remote").checked = !!s.oscAllowRemote;
   $("#au-client").value = s.clientName || e.clientName || "Chainlet";
   syncOsc();
   fillRouting();

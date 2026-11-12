@@ -1575,6 +1575,29 @@ float CarlaEngine::getOutputPeak(const uint pluginId, const bool isLeft) const n
     return pData->plugins[pluginId].peaks[isLeft ? 2 : 3];
 }
 
+bool CarlaEngine::setRackActive(const bool isInput, const bool active) noexcept
+{
+    if (isInput)
+        pData->rackInputActive = active;
+    else
+        pData->rackOutputActive = active;
+    return true;
+}
+
+bool CarlaEngine::getRackActive(const bool isInput) const noexcept
+{
+    return isInput ? pData->rackInputActive : pData->rackOutputActive;
+}
+
+bool CarlaEngine::isHandlingOsc() const noexcept
+{
+#if defined(HAVE_LIBLO) && !defined(BUILD_BRIDGE)
+    return pData->osc.isHandling();
+#else
+    return false;
+#endif
+}
+
 bool CarlaEngine::readPeaksHold(const uint pluginId, float out[4]) noexcept
 {
     if (out == nullptr)
@@ -2005,6 +2028,11 @@ void CarlaEngine::setOption(const EngineOption option, const int value, const ch
     case ENGINE_OPTION_OSC_PORT_UDP:
         CARLA_SAFE_ASSERT_RETURN(value <= 0 || value >= 1024,);
         pData->options.oscPortUDP = value;
+        break;
+
+    case ENGINE_OPTION_OSC_LOCAL_ONLY:
+        CARLA_SAFE_ASSERT_RETURN(value == 0 || value == 1,);
+        pData->options.oscLocalOnly = (value != 0);
         break;
 #endif
 

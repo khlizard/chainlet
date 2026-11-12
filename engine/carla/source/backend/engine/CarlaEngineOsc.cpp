@@ -33,7 +33,8 @@ CarlaEngineOsc::CarlaEngineOsc(CarlaEngine* const engine) noexcept
       fServerPathTCP(),
       fServerPathUDP(),
       fServerTCP(nullptr),
-      fServerUDP(nullptr)
+      fServerUDP(nullptr),
+      fHandling(false)
 {
     CARLA_SAFE_ASSERT(engine != nullptr);
     carla_debug("CarlaEngineOsc::CarlaEngineOsc(%p)", engine);
@@ -153,6 +154,8 @@ void CarlaEngineOsc::init(const char* const name, int tcpPort, int udpPort) noex
 
 void CarlaEngineOsc::idle() const noexcept
 {
+    fHandling = true;
+
     if (fServerTCP != nullptr)
     {
         for (;;)
@@ -174,6 +177,8 @@ void CarlaEngineOsc::idle() const noexcept
             } CARLA_SAFE_EXCEPTION_CONTINUE("OSC idle UDP")
         }
     }
+
+    fHandling = false;
 }
 
 void CarlaEngineOsc::close() noexcept

@@ -48,13 +48,16 @@ function makeGeneric(name, type, path) {
 export function createMock(emit) {
   const settings = {
     driver: "WASAPI", device: "", sampleRate: 48000, bufferSize: 256,
-    oscEnabled: true, oscTcpPort: 22752, oscUdpPort: 22752, clientName: "Chainlet",
+    oscEnabled: true, oscTcpPort: 22752, oscUdpPort: 22752, oscAllowRemote: false, clientName: "Chainlet",
     pluginFolders: ["C:\\Program Files\\Common Files\\VST3", "C:\\Program Files\\Common Files\\CLAP"],
     lastProject: null,
     inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
     theme: "auto",
   };
   let projectPath = null;
+  let modified = false;
+  const rackActive = { input: true, output: true };
+  let xruns = 3;
   let lastError = null;
   let running = true;
   let plugins = [makeEq(), makeReverb()];
@@ -84,6 +87,9 @@ export function createMock(emit) {
       clientName: settings.clientName,
       osc: { enabled: on, tcpPort: settings.oscTcpPort, udpPort: settings.oscUdpPort, urlTcp: on ? `osc.tcp://127.0.0.1:${settings.oscTcpPort}/${settings.clientName}` : null, urlUdp: on ? `osc.udp://127.0.0.1:${settings.oscUdpPort}/${settings.clientName}` : null },
       projectPath,
+      modified,
+      inputActive: rackActive.input,
+      outputActive: rackActive.output,
       lastError,
       inputChannels: running ? 8 : 0,
       outputChannels: running ? 8 : 0,
@@ -115,13 +121,15 @@ export function createMock(emit) {
   const commands = {
     getState: () => ({ engine: engine(), settings: clone(settings), plugins: list() }),
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
+    setRackActive: ({ target, active }) => { rackActive[target] = !!active; return null; },
+    clearXruns: () => { xruns = 0; return null; },
     listDrivers: () => clone(drivers),
     getDeviceInfo: ({ driverIndex }) => {
       if (driverIndex === 2) return { bufferSizes: [64, 128, 256], sampleRates: [44100, 48000] };
       return { bufferSizes: [64, 128, 256, 512, 1024], sampleRates: [44100, 48000, 96000] };
     },
     applyAudioSettings: (a) => {
-      Object.assign(settings, { driver: a.driver, device: a.device, sampleRate: a.sampleRate, bufferSize: a.bufferSize, oscEnabled: a.oscEnabled, oscTcpPort: a.oscTcpPort, oscUdpPort: a.oscUdpPort, clientName: a.clientName });
+      Object.assign(settings, { driver: a.driver, device: a.device, sampleRate: a.sampleRate, bufferSize: a.bufferSize, oscEnabled: a.oscEnabled, oscTcpPort: a.oscTcpPort, oscUdpPort: a.oscUdpPort, oscAllowRemote: a.oscAllowRemote, clientName: a.clientName });
       if (a.driver === "ASIO" && !a.device) {
         running = false;
         lastError = "ASIO ではデバイスの指定が必要です";
@@ -179,11 +187,18 @@ export function createMock(emit) {
     if (!running) return;
     phase += 0.12;
     const v = (k) => Math.abs(Math.sin(phase + k)) * 0.6 + 0.05;
+    const gi = rackActive.input ? 1 : 0, go = rackActive.output ? 1 : 0;
     emit("levels", {
-      rack: [v(0), v(0.3), v(1), v(1.3)],
+      rack: [v(0) * gi, v(0.3) * gi, v(1) * go, v(1.3) * go],
       plugins: plugins.map((p, i) => (p.active ? [v(i + 2), v(i + 2.3)] : [0, 0])),
     });
   }, 40);
+
+  // 負荷と音切れ（約 1 秒ごと）
+  setInterval(() => { if (running) emit("runtime", { load: 8 + Math.round(Math.abs(Math.sin(phase)) * 6), xruns }); }, 1000);
+
+  // 変更を加える操作（プロジェクトに保存される内容が変わるもの）
+  const MODIFYING = new Set(["addPlugin", "addPluginFromDialog", "removePlugin", "movePlugin", "setParameter", "setActive", "setVolume", "setDryWet", "setAudioRouting", "applyAudioSettings"]);
 
   return {
     async handle(msg) {
@@ -191,6 +206,8 @@ export function createMock(emit) {
         const fn = commands[msg.cmd];
         if (!fn) throw new Error(`未対応のコマンド: ${msg.cmd}`);
         const result = await fn(msg.args || {});
+        if (MODIFYING.has(msg.cmd) && !modified) { modified = true; emit("engineState", engine()); }
+        if (["saveProject", "openProject", "newProject"].includes(msg.cmd) && result !== null) modified = false;
         return { type: "reply", id: msg.id, ok: true, result: result === undefined ? null : result };
       } catch (e) {
         return { type: "reply", id: msg.id, ok: false, error: e.message };

@@ -1555,7 +1555,13 @@ typedef enum {
     /*!
      * Treat loaded plugins as standalone (that is, there is no host UI to manage them)
      */
-    ENGINE_OPTION_PLUGINS_ARE_STANDALONE = 35
+    ENGINE_OPTION_PLUGINS_ARE_STANDALONE = 35,
+
+    /*!
+     * Only accept OSC messages sent from this machine (loopback addresses).
+     * Messages from other hosts are ignored. Off by default.
+     */
+    ENGINE_OPTION_OSC_LOCAL_ONLY = 36
 
 } EngineOption;
 
