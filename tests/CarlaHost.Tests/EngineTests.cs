@@ -93,6 +93,65 @@ public class EngineTests
         Assert.Equal(0.75f, value, 0.001f);
     }
 
+    // 引数を 1 つしか送れない送信側（Stream Deck の OSC Remote など）向けの形
+    [Theory]
+    [InlineData('f', 0.75f, 0.75f)]
+    [InlineData('i', 2f, 2f)]
+    [InlineData('T', 0f, 1f)]
+    public void Osc_SetParameterValue_IndexInAddress_AcceptsSingleValue(char tag, float sent, float expected)
+    {
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        int port = new Uri(engine.OscUrlUdp!).Port;
+
+        engine.SetParameterValue(0, 0, 0.25f);
+        byte[] packet = OscPacket.EncodeSingle($"/{ClientName}/0/set_parameter_value/0", tag, sent);
+        using (var udp = new UdpClient())
+            udp.Send(packet, packet.Length, new IPEndPoint(IPAddress.Loopback, port));
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        float value = 0.25f;
+        while (DateTime.UtcNow < deadline)
+        {
+            engine.Idle();
+            value = engine.GetParameterValue(0, 0);
+            if (Math.Abs(value - expected) < 0.001f) break;
+            Thread.Sleep(10);
+        }
+        Assert.Equal(expected, value, 0.001f);
+    }
+
+    // .chainlet の経路：エンジンが書いた carxp を文字列として持ち回り、別の一時ファイルから読み戻す
+    [Fact]
+    public void Project_RackThroughChainletFile_RoundTrip()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"carlahost-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var engine = StartDummy();
+            Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+            engine.SetParameterValue(0, 0, 3.0f);
+            string tmp = Path.Combine(dir, "save.carxp");
+            Assert.True(engine.SaveProject(tmp), engine.LastError);
+            string project = Path.Combine(dir, "p.chainlet");
+            CarlaHost.Core.ProjectFile.Save(project, new CarlaHost.Core.ProjectFile { Rack = File.ReadAllText(tmp) });
+
+            Assert.True(engine.RemoveAllPlugins(), engine.LastError);
+            string restore = Path.Combine(dir, "restore.carxp");
+            File.WriteAllText(restore, CarlaHost.Core.ProjectFile.Load(project).Rack);
+            Assert.True(engine.LoadProject(restore), engine.LastError);
+            for (int i = 0; i < 5; i++) { engine.Idle(); Thread.Sleep(10); }
+
+            Assert.Equal(1u, engine.PluginCount);
+            Assert.Equal(3.0f, engine.GetParameterValue(0, 0), 0.001f);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
     [Fact]
     public void Project_SaveAndLoad_RoundTrip()
     {

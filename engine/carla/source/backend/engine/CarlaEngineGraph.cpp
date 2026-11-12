@@ -1068,8 +1068,10 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
 
         if (bypassed)
         {
+            // a mono plugin feeds both outputs from the left input while active, keep that when bypassed
+            const bool mono = oldAudioInCount == 1 || oldAudioOutCount == 1;
             carla_copyFloats(outBufReal[0], inBuf0, frames);
-            carla_copyFloats(outBufReal[1], inBuf1, frames);
+            carla_copyFloats(outBufReal[1], mono ? inBuf0 : inBuf1, frames);
         }
 
         // if plugin has no audio inputs, add input buffer

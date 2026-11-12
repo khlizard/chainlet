@@ -9,14 +9,6 @@ public sealed record EngineStateDto(
     OscDto Osc, string? ProjectPath, string? LastError, int InputChannels, int OutputChannels, bool Starting,
     IReadOnlyList<string> InputChannelNames, IReadOnlyList<string> OutputChannelNames);
 
-/// <summary>
-/// TotalMix FX との連携状態とチャンネル名。Status は "off"（無効）/ "waiting"（応答待ち）/ "connected" / "error"。
-/// Inputs / Playbacks はチャンネル 1.. の順（0 始まりの配列）。ASIO の入力は Input、出力は Playback に当たる。
-/// </summary>
-public sealed record InterfaceInfoDto(
-    bool Enabled, string Host, int SendPort, int ReceivePort, string Status, string? Error, string? Device,
-    IReadOnlyList<string> Inputs, IReadOnlyList<string> Playbacks);
-
 public sealed record ParameterDto(
     int Id, string Name, string Unit, string Text, double Value, double Min, double Max, double Def, double Step,
     bool IsBoolean, bool IsInteger, bool IsAutomatable);

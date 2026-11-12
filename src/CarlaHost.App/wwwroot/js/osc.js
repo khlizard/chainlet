@@ -30,6 +30,7 @@ export function oscLine(text, label = "OSC アドレスをコピー") {
 
 const METHODS = [
   ["set_parameter_value i f", "パラメータ番号、実値（正規化値ではない）"],
+  ["set_parameter_value/<番号> f", "値を1つしか送れない送信側向け。整数や真偽値でもよい"],
   ["set_active i", "0（バイパス）または 1"],
   ["set_volume f", "0〜1.27"],
   ["set_drywet f", "0〜1"],
@@ -39,7 +40,7 @@ const METHODS = [
 
 export function oscPanel() {
   const e = store.engine;
-  const client = e?.clientName || "Carla";
+  const client = e?.clientName || "Chainlet";
   const sec = h("section", { class: "osc-panel", "aria-labelledby": "osc-h" }, h("h2", { id: "osc-h" }, "OSC 設定"));
   if (!e?.osc?.enabled) {
     sec.append(h("p", { class: "muted" }, "OSC は無効です。オーディオ設定で有効にできます。"));

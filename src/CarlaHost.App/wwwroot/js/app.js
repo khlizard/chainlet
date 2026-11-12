@@ -20,10 +20,6 @@ onEvent("pluginStateChanged", (d) => {
 });
 onEvent("levels", onLevels);
 onEvent("error", (d) => showError(d?.message || "不明なエラー"));
-onEvent("interfaceInfo", (d) => {
-  store.interfaceInfo = d;
-  emit("interface");
-});
 
 initTopbar();
 initRack();
@@ -34,7 +30,6 @@ initTheme();
 try {
   const s = await request("getState");
   store.settings = s.settings;
-  store.interfaceInfo = s.interfaceInfo;
   syncTheme();
   setEngine(s.engine);
   setPlugins(s.plugins);

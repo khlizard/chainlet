@@ -65,7 +65,7 @@ public class CoreTests : IDisposable
         var s = SettingsStore.Load(path);
         Assert.True(s.OscEnabled);
         Assert.Equal(22752, s.OscTcpPort);
-        Assert.Equal("Carla", s.ClientName);
+        Assert.Equal("Chainlet", s.ClientName);
 
         var missing = SettingsStore.Load(Path.Combine(_dir, "nope.json"));
         Assert.Equal(22752, missing.OscUdpPort);
@@ -92,29 +92,6 @@ public class CoreTests : IDisposable
         Assert.Equal((3, 0, 5, 6), (s.InputLeft, s.InputRight, s.OutputLeft, s.OutputRight));
     }
 
-    [Fact]
-    public void Settings_TotalMixMissingKey_LoadsDefaults()
-    {
-        string path = Path.Combine(_dir, "settings.json");
-        File.WriteAllText(path, "{ \"driver\": \"ASIO\" }");
-        var s = SettingsStore.Load(path);
-        Assert.False(s.TotalMix.Enabled);
-        Assert.Equal("127.0.0.1", s.TotalMix.Host);
-        Assert.Equal(27004, s.TotalMix.SendPort);
-        Assert.Equal(29004, s.TotalMix.ReceivePort);
-    }
-
-    [Fact]
-    public void Settings_TotalMixRoundTrip_KeepsValues()
-    {
-        string path = Path.Combine(_dir, "settings.json");
-        SettingsStore.Save(path, new AppSettings { TotalMix = new TotalMixSettings { Enabled = true, Host = "localhost", SendPort = 1111, ReceivePort = 2222 } });
-        var s = SettingsStore.Load(path);
-        Assert.True(s.TotalMix.Enabled);
-        Assert.Equal("localhost", s.TotalMix.Host);
-        Assert.Equal((1111, 2222), (s.TotalMix.SendPort, s.TotalMix.ReceivePort));
-    }
-
     [Theory]
     [InlineData("{ \"driver\": \"ASIO\" }", "auto")]
     [InlineData("{ \"theme\": \"dark\" }", "dark")]
@@ -134,6 +111,62 @@ public class CoreTests : IDisposable
         string path = Path.Combine(_dir, "settings.json");
         SettingsStore.Save(path, new AppSettings { Theme = "dark" });
         Assert.Equal("dark", SettingsStore.Load(path).Theme);
+    }
+
+    [Fact]
+    public void ProjectFile_RoundTrip_KeepsSettingsAndRack()
+    {
+        string path = Path.Combine(_dir, "sub", "p.chainlet");
+        var settings = new ProjectSettings
+        {
+            Driver = "ASIO", Device = "デバイス A", SampleRate = 48000, BufferSize = null,
+            InputLeft = 1, InputRight = 0, OutputLeft = 11, OutputRight = 12,
+            OscEnabled = false, OscTcpPort = 1111, OscUdpPort = 2222, ClientName = "X",
+        };
+        string rack = "<?xml version='1.0' encoding='UTF-8'?>\n<CARLA-PROJECT VERSION='2.0'>\n \"quoted\" 日本語\n</CARLA-PROJECT>\n";
+        ProjectFile.Save(path, new ProjectFile { Settings = settings, Rack = rack });
+
+        var f = ProjectFile.Load(path);
+        Assert.Equal(settings, f.Settings);
+        Assert.Equal(rack, f.Rack);
+        Assert.Equal(ProjectFile.CurrentVersion, f.Version);
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("null")]
+    [InlineData("{ \"format\": \"other\", \"version\": 1, \"rack\": \"x\" }")]
+    [InlineData("{ \"format\": \"chainlet-project\", \"version\": 2, \"rack\": \"x\" }")]
+    [InlineData("{ \"format\": \"chainlet-project\", \"version\": 1 }")]
+    [InlineData("<?xml version='1.0'?><CARLA-PROJECT/>")]
+    public void ProjectFile_Invalid_Throws(string content)
+    {
+        string path = Path.Combine(_dir, "bad.chainlet");
+        File.WriteAllText(path, content);
+        Assert.Throws<InvalidDataException>(() => ProjectFile.Load(path));
+    }
+
+    [Fact]
+    public void ProjectSettings_ApplyTo_LeavesLocalPreferencesAlone()
+    {
+        var s = new AppSettings { Theme = "dark", PluginFolders = ["C:\\p"], LastProject = "a.chainlet", Driver = "WASAPI" };
+        new ProjectSettings { Driver = "ASIO", Device = "D", OutputLeft = 11, OutputRight = 12, ClientName = " " }.ApplyTo(s);
+
+        Assert.Equal(("ASIO", "D", 11, 12), (s.Driver, s.Device, s.OutputLeft, s.OutputRight));
+        Assert.Equal("Chainlet", s.ClientName); // 空なら既定
+        Assert.Equal("dark", s.Theme);
+        Assert.Equal(["C:\\p"], s.PluginFolders);
+        Assert.Equal("a.chainlet", s.LastProject);
+    }
+
+    [Fact]
+    public void ProjectSettings_SameEngineSettings_IgnoresRoutingOnly()
+    {
+        var a = new ProjectSettings { Driver = "ASIO", Device = "D", InputLeft = 1, OutputLeft = 1 };
+        Assert.True(a.SameEngineSettings(a with { InputLeft = 3, InputRight = 0, OutputLeft = 11, OutputRight = 12 }));
+        Assert.False(a.SameEngineSettings(a with { Device = "E" }));
+        Assert.False(a.SameEngineSettings(a with { OscUdpPort = 9000 }));
+        Assert.False(a.SameEngineSettings(a with { ClientName = "Other" }));
     }
 
     [Fact]

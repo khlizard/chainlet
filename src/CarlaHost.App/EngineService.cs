@@ -59,7 +59,6 @@ public sealed class EngineService : IDisposable
         _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             if (_disposed) return;
-            StartTotalMix(); // 受信は別スレッドなので、エンジンの起動中にチャンネル名を受け取っておける
             try { Start(); }
             catch (Exception ex)
             {
@@ -72,16 +71,50 @@ public sealed class EngineService : IDisposable
 
     public void Start()
     {
+        string? last = Settings.LastProject;
+        bool exists = !string.IsNullOrEmpty(last) && File.Exists(last);
+        string? openError = null;
+        if (exists && ProjectFile.HasExtension(last))
+        {
+            // 設定もプロジェクトのものにしてから起動する（ラックは起動に成功した時点で復元される）
+            try
+            {
+                PrepareChainletProject(last!);
+                ProjectPath = last;
+                SaveSettings();
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                openError = ex.Message;
+            }
+        }
         StartEngine();
         _timer.Start();
-        if (_engine.IsRunning && !string.IsNullOrEmpty(Settings.LastProject) && File.Exists(Settings.LastProject))
+        if (openError is not null) Raise("error", new { message = "プロジェクトを開けませんでした: " + openError });
+        if (_engine.IsRunning && exists && !ProjectFile.HasExtension(last))
         {
-            if (_engine.LoadProject(Settings.LastProject)) ProjectPath = Settings.LastProject;
+            if (_engine.LoadProject(last!)) ProjectPath = last;
             else Raise("error", new { message = "プロジェクトを開けませんでした: " + _engine.LastError });
             ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
-            _pluginsDirty = true;
         }
+        _pluginsDirty = true;
         _engineDirty = true;
+    }
+
+    private static string TempRackPath() => Path.Combine(Path.GetTempPath(), "chainlet-" + Guid.NewGuid().ToString("N") + ".carxp");
+
+    /// <summary>
+    /// .chainlet を読み、設定を Settings に写し、ラックを「次にエンジンが起動したら復元するもの」にする。エンジンには触らない。
+    /// 読めなければ何も変えずに例外を出す。
+    /// </summary>
+    private void PrepareChainletProject(string path)
+    {
+        var file = ProjectFile.Load(path);
+        string tmp = TempRackPath();
+        File.WriteAllText(tmp, file.Rack);
+        if (_restoreFile is { } old) { try { File.Delete(old); } catch { } }
+        _restoreFile = tmp;
+        file.Settings.ApplyTo(Settings);
     }
 
     private bool StartEngine()
@@ -103,7 +136,7 @@ public sealed class EngineService : IDisposable
             BufferSize = Settings.BufferSize,
             SampleRate = Settings.SampleRate,
         };
-        string clientName = string.IsNullOrWhiteSpace(Settings.ClientName) ? "Carla" : Settings.ClientName;
+        string clientName = string.IsNullOrWhiteSpace(Settings.ClientName) ? "Chainlet" : Settings.ClientName;
         // サンプルレート「既定」のとき：Carla の既定 44100Hz は WASAPI 共有モードの 48000Hz 専用デバイスで失敗するため、
         // 48000 → 44100 の順に試す。
         int?[] rates = Settings.SampleRate is { } sr ? [sr] : [48000, 44100];
@@ -180,92 +213,6 @@ public sealed class EngineService : IDisposable
         _timer.Stop();
         try { StopEngine(); } catch { }
         _engine.Dispose();
-        _totalMix?.Dispose();
-        _totalMix = null;
-    }
-
-    // ---- TotalMix FX 連携（OSC でチャンネル名を受け取る） ----------------------------
-
-    private TotalMixClient? _totalMix;
-    private string? _totalMixError;
-    private volatile bool _totalMixDirty;
-    private string _lastTotalMixStatus = "";
-    private long _lastTotalMixRaise;
-
-    private void StartTotalMix()
-    {
-        _totalMix?.Dispose();
-        _totalMix = null;
-        _totalMixError = null;
-        var t = Settings.TotalMix;
-        if (!t.Enabled) return;
-        try
-        {
-            _totalMix = new TotalMixClient(t.Host, t.SendPort, t.ReceivePort);
-            _totalMix.Changed += () => _totalMixDirty = true; // 受信スレッドから。画面への送信は Tick でまとめて行う
-            _totalMix.RequestAll();
-        }
-        catch (System.Net.Sockets.SocketException ex)
-        {
-            _totalMixError = $"受信ポート {t.ReceivePort} を開けません（ほかのアプリが使用中かもしれません）: {ex.Message}";
-        }
-        catch (ArgumentException ex)
-        {
-            _totalMixError = ex.Message;
-        }
-        _totalMixDirty = true;
-    }
-
-    private string TotalMixStatus()
-    {
-        if (!Settings.TotalMix.Enabled) return "off";
-        if (_totalMix is null) return "error";
-        // TotalMix は状態を約 1 秒ごとに送ってくるので、5 秒届かなければ応答なしとみなす
-        return _totalMix.LastReceivedUtc is { } t && DateTime.UtcNow - t < TimeSpan.FromSeconds(5) ? "connected" : "waiting";
-    }
-
-    public InterfaceInfoDto GetInterfaceInfo()
-    {
-        var t = Settings.TotalMix;
-        var c = _totalMix;
-        return new InterfaceInfoDto(t.Enabled, t.Host, t.SendPort, t.ReceivePort, TotalMixStatus(), _totalMixError,
-            c?.DeviceName, c?.GetNames(TotalMixBus.Input) ?? [], c?.GetNames(TotalMixBus.Playback) ?? []);
-    }
-
-    /// <summary>TotalMix 連携の設定を保存してつなぎ直し、最初の応答（最大 1.5 秒）を待って状態を返す。</summary>
-    public async Task<InterfaceInfoDto> SetTotalMixAsync(bool enabled, string host, int sendPort, int receivePort)
-    {
-        var t = Settings.TotalMix;
-        t.Enabled = enabled;
-        t.Host = string.IsNullOrEmpty(host) ? "127.0.0.1" : host;
-        t.SendPort = sendPort;
-        t.ReceivePort = receivePort;
-        SaveSettings();
-        StartTotalMix();
-        if (_totalMix is { } c)
-        {
-            var until = DateTime.UtcNow.AddMilliseconds(1500);
-            while (c.LastReceivedUtc is null && DateTime.UtcNow < until) await Task.Delay(100);
-            if (c.LastReceivedUtc is not null) await Task.Delay(300); // 名前は状態より少し遅れて届くことがある
-        }
-        var info = GetInterfaceInfo();
-        _lastTotalMixStatus = info.Status;
-        _totalMixDirty = false;
-        Raise("interfaceInfo", info);
-        return info;
-    }
-
-    /// <summary>変更があれば 200ms 以上あけて interfaceInfo を送る。接続状態の変化（応答なしになった等）も送る。</summary>
-    private void FlushTotalMix()
-    {
-        long now = Environment.TickCount64;
-        if (now - _lastTotalMixRaise < 200) return;
-        string status = TotalMixStatus();
-        if (!_totalMixDirty && status == _lastTotalMixStatus) return;
-        _totalMixDirty = false;
-        _lastTotalMixStatus = status;
-        _lastTotalMixRaise = now;
-        Raise("interfaceInfo", GetInterfaceInfo());
     }
 
     // ---- 定期処理・コールバック -----------------------------------------------------
@@ -275,7 +222,6 @@ public sealed class EngineService : IDisposable
         if (_disposed) return;
         _engine.Idle();
         Flush();
-        if (!_suppress) FlushTotalMix();
         if (!_suppress) FlushLevels();
     }
 
@@ -461,7 +407,7 @@ public sealed class EngineService : IDisposable
 
     // ---- ブリッジから呼ばれる操作 ---------------------------------------------------
 
-    public object GetState() => new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), interfaceInfo = GetInterfaceInfo() };
+    public object GetState() => new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins() };
 
     public List<DriverDto> ListDrivers()
     {
@@ -526,7 +472,7 @@ public sealed class EngineService : IDisposable
         Settings.OscEnabled = s.OscEnabled;
         Settings.OscTcpPort = s.OscTcpPort;
         Settings.OscUdpPort = s.OscUdpPort;
-        Settings.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Carla" : s.ClientName;
+        Settings.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
 
         _suppress = true;
         try
@@ -745,34 +691,89 @@ public sealed class EngineService : IDisposable
     {
         RequireRunning();
         string? path = ProjectPath;
-        if (saveAs || string.IsNullOrEmpty(path))
+        // 保存は常に .chainlet（設定も入る）。.carxp を開いている場合は保存先を選び直す
+        if (saveAs || string.IsNullOrEmpty(path) || !ProjectFile.HasExtension(path))
         {
             var dlg = new SaveFileDialog
             {
                 Title = "プロジェクトを保存",
-                Filter = "Carla プロジェクト (*.carxp)|*.carxp",
-                DefaultExt = ".carxp",
+                Filter = "Chainlet プロジェクト (*.chainlet)|*.chainlet",
+                DefaultExt = ProjectFile.Extension,
                 AddExtension = true,
-                FileName = string.IsNullOrEmpty(path) ? "project.carxp" : Path.GetFileName(path),
+                FileName = string.IsNullOrEmpty(path) ? "project" + ProjectFile.Extension
+                    : Path.ChangeExtension(Path.GetFileName(path), ProjectFile.Extension),
             };
+            if (!string.IsNullOrEmpty(path) && Path.GetDirectoryName(path) is { Length: > 0 } dir && Directory.Exists(dir))
+                dlg.InitialDirectory = dir;
             if (dlg.ShowDialog() != true) return null;
             path = dlg.FileName;
         }
-        if (!_engine.SaveProject(path)) throw new InvalidOperationException("保存に失敗しました: " + _engine.LastError);
+        // エンジンはファイルにしか保存できないので、一時ファイルに書かせて中身を取り込む
+        string tmp = TempRackPath();
+        try
+        {
+            if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("保存に失敗しました: " + _engine.LastError);
+            ProjectFile.Save(path, new ProjectFile { Settings = ProjectSettings.From(Settings), Rack = File.ReadAllText(tmp) });
+        }
+        finally
+        {
+            try { File.Delete(tmp); } catch { }
+        }
         SetProject(path);
         return path;
     }
 
     public object? OpenProject()
     {
-        RequireRunning();
-        var dlg = new OpenFileDialog { Title = "プロジェクトを開く", Filter = "Carla プロジェクト (*.carxp)|*.carxp" };
+        var dlg = new OpenFileDialog
+        {
+            Title = "プロジェクトを開く",
+            Filter = "プロジェクト (*.chainlet;*.carxp)|*.chainlet;*.carxp|Chainlet プロジェクト (*.chainlet)|*.chainlet|Carla プロジェクト (*.carxp)|*.carxp",
+        };
         if (dlg.ShowDialog() != true) return null;
-        if (!_engine.LoadProject(dlg.FileName)) throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
-        ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
-        SetProject(dlg.FileName);
+        string path = dlg.FileName;
+
+        if (ProjectFile.HasExtension(path))
+        {
+            var before = ProjectSettings.From(Settings);
+            PrepareChainletProject(path); // 読めなければここで例外。今のラックと設定は変わらない
+            _suppress = true;
+            try
+            {
+                if (_engine.IsRunning && before.SameEngineSettings(ProjectSettings.From(Settings)))
+                {
+                    _engine.RemoveAllPlugins();
+                    RestorePendingProject();
+                    ApplyRouting();
+                }
+                else
+                {
+                    // ドライバや OSC の設定が違うので、プロジェクトの設定で起動し直す。
+                    // 起動できなかった場合、ラックは次にオーディオ設定を適用して起動できた時点で復元される
+                    StopEngine();
+                    StartEngine();
+                }
+            }
+            finally
+            {
+                _suppress = false;
+            }
+        }
+        else
+        {
+            // Carla の .carxp はラックだけ。設定は変えない
+            RequireRunning();
+            // Carla の読み込みは今のラックに追加するだけなので、先に空にして入れ替える
+            _engine.RemoveAllPlugins();
+            _visibleUis.Clear();
+            _pluginsDirty = true;
+            if (!_engine.LoadProject(path)) throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
+            ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
+        }
+        _visibleUis.Clear();
+        SetProject(path);
         _pluginsDirty = true;
-        return new { engine = GetEngineState(), plugins = GetPlugins() };
+        return new { engine = GetEngineState(), plugins = GetPlugins(), settings = Settings };
     }
 
     public List<PluginDto> NewProject()

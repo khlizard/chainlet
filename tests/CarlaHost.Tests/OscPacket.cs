@@ -20,6 +20,18 @@ internal static class OscPacket
         return ms.ToArray();
     }
 
+    /// <summary>アドレス + 引数 1 つのメッセージを作る。tag は 'i'（int32）/ 'f'（float32）/ 'T' / 'F'（値なし）。</summary>
+    public static byte[] EncodeSingle(string address, char tag, float value = 0)
+    {
+        using var ms = new MemoryStream();
+        WriteString(ms, address);
+        WriteString(ms, "," + tag);
+        Span<byte> buf = stackalloc byte[4];
+        if (tag == 'i') { BinaryPrimitives.WriteInt32BigEndian(buf, (int)value); ms.Write(buf); }
+        else if (tag == 'f') { BinaryPrimitives.WriteSingleBigEndian(buf, value); ms.Write(buf); }
+        return ms.ToArray();
+    }
+
     /// <summary>OSC 文字列: null 終端し、4 バイト境界までパディングする。</summary>
     private static void WriteString(MemoryStream ms, string s)
     {

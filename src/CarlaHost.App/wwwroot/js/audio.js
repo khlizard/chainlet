@@ -3,7 +3,6 @@ import { $ } from "./dom.js";
 import { icon } from "./icons.js";
 import { store, setEngine, on } from "./store.js";
 import { run } from "./actions.js";
-import { openTotalMix } from "./totalmix.js";
 
 let drivers = [];
 let ready = false;
@@ -46,16 +45,11 @@ const ROUTING = [
   ["#au-out-r", "outputRight", "output"],
 ];
 
-// 「3: Analog 3」のように番号とドライバのチャンネル名を出す。TotalMix の名前が別にあれば「 — 名前」を足す。
-// ASIO の出力は TotalMix の Playback（再生）チャンネルに当たる
+// 「3: Analog 3」のように番号とドライバのチャンネル名を出す
 function channelLabel(kind, i) {
   const e = store.engine || {};
   const driverName = (kind === "input" ? e.inputChannelNames : e.outputChannelNames)?.[i - 1] || "";
-  const tm = store.interfaceInfo;
-  const tmName = ((kind === "input" ? tm?.inputs : tm?.playbacks) || [])[i - 1] || "";
-  let label = driverName ? `${i}: ${driverName}` : String(i);
-  if (tmName && tmName !== driverName) label += ` — ${tmName}`;
-  return label;
+  return driverName ? `${i}: ${driverName}` : String(i);
 }
 
 function fillRouting() {
@@ -106,8 +100,6 @@ function init() {
   $("#au-device").addEventListener("change", () => loadInfo($("#au-rate").value || null, $("#au-buffer").value || null));
   $("#au-osc").addEventListener("change", syncOsc);
   for (const [sel] of ROUTING) $(sel).addEventListener("change", applyRouting);
-  $("#au-totalmix").addEventListener("click", openTotalMix);
-  on("interface", () => { if ($("#audio-dialog").open) fillRouting(); });
   $("#audio-form").addEventListener("submit", apply);
 }
 
@@ -167,7 +159,7 @@ export async function openAudio() {
   $("#au-osc").checked = s.oscEnabled ?? e.osc?.enabled ?? true;
   $("#au-udp").value = s.oscUdpPort ?? e.osc?.udpPort ?? 22752;
   $("#au-tcp").value = s.oscTcpPort ?? e.osc?.tcpPort ?? 22752;
-  $("#au-client").value = s.clientName || e.clientName || "Carla";
+  $("#au-client").value = s.clientName || e.clientName || "Chainlet";
   syncOsc();
   fillRouting();
   await loadInfo(s.sampleRate ?? null, s.bufferSize ?? null);

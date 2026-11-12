@@ -106,6 +106,7 @@ function doOpen() {
     const r = await request("openProject");
     if (!r) return;
     store.selectedId = null;
+    if (r.settings) store.settings = r.settings; // .chainlet は音と OSC の設定も入れ替える
     if (r.engine) setEngine(r.engine);
     setPlugins(r.plugins);
   });

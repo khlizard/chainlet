@@ -79,7 +79,7 @@ function controlRow(cfg) {
 }
 
 function client() {
-  return store.engine?.clientName || "Carla";
+  return store.engine?.clientName || "Chainlet";
 }
 
 function buildDetail(plugin) {

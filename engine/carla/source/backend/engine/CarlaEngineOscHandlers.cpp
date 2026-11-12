@@ -184,6 +184,42 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         return 0; //handleMsgSetControlChannel(plugin, argc, argv, types); // TODO
     if (std::strcmp(method, "set_parameter_value") == 0)
         return handleMsgSetParameterValue(plugin, argc, argv, types);
+    // "set_parameter_value/<index>" with a single value, for senders that can only send one argument
+    if (std::strncmp(method, "set_parameter_value/", 20) == 0)
+    {
+        const char* const indexStr = method + 20;
+        uint32_t index = 0;
+        std::size_t digits = 0;
+        for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
+            index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
+
+        if (digits == 0 || digits > 6 || indexStr[digits] != '\0' || argc != 1 || types == nullptr)
+        {
+            carla_stderr("CarlaEngineOsc::handleMessage() - invalid message '%s'", path);
+            return 1;
+        }
+
+        float value;
+        switch (types[0])
+        {
+        case 'i': value = static_cast<float>(argv[0]->i); break;
+        case 'f': value = argv[0]->f; break;
+        case 'T': value = 1.0f; break;
+        case 'F': value = 0.0f; break;
+        default:
+            carla_stderr("CarlaEngineOsc::handleMessage() - unsupported argument type '%c' in '%s'", types[0], path);
+            return 1;
+        }
+
+        if (index >= plugin->getParameterCount())
+        {
+            carla_stderr("CarlaEngineOsc::handleMessage() - parameter index out of range in '%s'", path);
+            return 0;
+        }
+
+        plugin->setParameterValue(index, value, true, false, true);
+        return 0;
+    }
     if (std::strcmp(method, "set_parameter_mapped_control_index") == 0)
         return handleMsgSetParameterMappedControlIndex(plugin, argc, argv, types);
     if (std::strcmp(method, "set_parameter_mapped_range") == 0)

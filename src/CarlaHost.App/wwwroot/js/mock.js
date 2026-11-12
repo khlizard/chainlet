@@ -48,7 +48,7 @@ function makeGeneric(name, type, path) {
 export function createMock(emit) {
   const settings = {
     driver: "WASAPI", device: "", sampleRate: 48000, bufferSize: 256,
-    oscEnabled: true, oscTcpPort: 22752, oscUdpPort: 22752, clientName: "Carla",
+    oscEnabled: true, oscTcpPort: 22752, oscUdpPort: 22752, clientName: "Chainlet",
     pluginFolders: ["C:\\Program Files\\Common Files\\VST3", "C:\\Program Files\\Common Files\\CLAP"],
     lastProject: null,
     inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
@@ -72,19 +72,6 @@ export function createMock(emit) {
     });
   }
   renumber();
-
-  const totalMix = { enabled: false, host: "127.0.0.1", sendPort: 27004, receivePort: 29004 };
-  function tmInfo() {
-    const on = totalMix.enabled;
-    return {
-      ...totalMix,
-      status: on ? "connected" : "off",
-      error: null,
-      device: on ? "Fireface Mock (1)" : null,
-      inputs: on ? ["Mic Vocal", "AN 2", "AN 3", "AN 4"] : [],
-      playbacks: on ? ["Main L", "Main R"] : [],
-    };
-  }
 
   function engine() {
     const on = settings.oscEnabled;
@@ -126,12 +113,7 @@ export function createMock(emit) {
   });
 
   const commands = {
-    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), interfaceInfo: tmInfo() }),
-    getInterfaceInfo: () => tmInfo(),
-    setTotalMix: ({ enabled, host, sendPort, receivePort }) => {
-      Object.assign(totalMix, { enabled, host, sendPort, receivePort });
-      return tmInfo();
-    },
+    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list() }),
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
     listDrivers: () => clone(drivers),
     getDeviceInfo: ({ driverIndex }) => {
@@ -184,10 +166,10 @@ export function createMock(emit) {
     setDryWet: ({ pluginId, value }) => { find(pluginId).dryWet = value; },
     showPluginUi: ({ pluginId, show }) => { find(pluginId).uiVisible = !!show; },
     saveProject: ({ saveAs }) => {
-      if (saveAs || !projectPath) projectPath = "D:\\Projects\\demo-rack.carxp";
+      if (saveAs || !projectPath) projectPath = "D:\\Projects\\demo-rack.chainlet";
       return projectPath;
     },
-    openProject: () => { projectPath = "D:\\Projects\\opened.carxp"; plugins = [makeReverb(), makeEq()]; return { engine: engine(), plugins: list() }; },
+    openProject: () => { projectPath = "D:\\Projects\\opened.chainlet"; plugins = [makeReverb(), makeEq()]; return { engine: engine(), plugins: list(), settings: clone(settings) }; },
     newProject: () => { plugins = []; projectPath = null; return list(); },
   };
 

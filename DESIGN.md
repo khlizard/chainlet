@@ -20,7 +20,7 @@
 ## 題材の素材
 
 - ラックの並び順＝信号の流れ（上から下へ処理される）
-- OSC アドレス：`/Carla/0/set_parameter_value 3 0.5` の書式
+- OSC アドレス：`/Chainlet/0/set_parameter_value 3 0.5` の書式
 - パラメータの値と単位（dB、Hz、%、ms）と範囲（min〜max）
 - オーディオ設定の数値：サンプルレート `48000 Hz`、バッファ `256 samples`、レイテンシ `5.3 ms`
 - ドライバ名：WASAPI / DirectSound / ASIO
