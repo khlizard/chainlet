@@ -31,7 +31,8 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - `build/releases/ChainletApp-win-Setup.exe` ができる。実行すると `%LOCALAPPDATA%\ChainletApp` に入り、デスクトップとスタートメニューに「Chainlet」のショートカットができる。管理者権限は不要。
 - .NET ランタイムは同梱する。VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入れる。
-- 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。
+- 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。同じ版数のものが `build/releases/` に既にあると作成に失敗するので、作り直すときは版数を上げる。
+- Chainlet が起動していると失敗する（ビルド先のファイルを使用中のため）。閉じてから実行する。
 - コード署名はしていない（初回の実行時に Windows の警告が出る）。
 - アンインストールは Windows の「インストールされているアプリ」から行う。設定（下の「設定」のフォルダ）は残る。
 

@@ -23,7 +23,14 @@ if (-not $SkipBuild) {
 }
 
 Write-Host "==> Publish ($version)" -ForegroundColor Cyan
-if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
+# 同期ソフトやウイルス対策がフォルダを一瞬つかんでいて消せないことがあるので、少し待ってやり直す
+for ($i = 1; (Test-Path $PublishDir); $i++) {
+    try { Remove-Item $PublishDir -Recurse -Force; break }
+    catch {
+        if ($i -ge 10) { throw }
+        Start-Sleep -Seconds 1
+    }
+}
 # .NET ランタイムを同梱する（入れる先の PC に .NET が無くても動く）
 & dotnet publish $Project -c Release -r win-x64 --self-contained true -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗' }
