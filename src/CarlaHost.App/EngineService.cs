@@ -510,7 +510,25 @@ public sealed class EngineService : IDisposable
     public object GetState()
     {
         _lastRuntime = (-1, 0); // 画面が読み込み直されたら、負荷と音切れを送り直す
-        return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins() };
+        return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), app = new { version = AppVersion, sourceUrl = SourceUrl } };
+    }
+
+    public const string SourceUrl = "https://github.com/khlizard/chainlet";
+
+    public static string AppVersion => typeof(EngineService).Assembly.GetName().Version?.ToString(3) ?? "?";
+
+    // 同梱のライセンス文書を、既定のアプリ（メモ帳など）で開く
+    public void OpenDocument(string name)
+    {
+        string file = name switch
+        {
+            "license" => "LICENSE.txt",
+            "notices" => "THIRD-PARTY-NOTICES.txt",
+            _ => throw new InvalidOperationException("未知の文書: " + name),
+        };
+        string path = Path.Combine(AppContext.BaseDirectory, file);
+        if (!File.Exists(path)) throw new InvalidOperationException("ファイルが見つかりません: " + path);
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
     public List<DriverDto> ListDrivers()

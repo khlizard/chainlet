@@ -1,13 +1,30 @@
 # Chainlet
 
+> **English summary.** Chainlet is a plugin host for Windows 11 (x64). It runs VST3 / CLAP / VST2 plugins in a simple top-to-bottom rack and lets you switch plugins on and off or change parameters over OSC (for example from a Stream Deck). It uses the engine of [Carla](https://github.com/falkTX/Carla) with ASIO, WASAPI and DirectSound. The user interface and the rest of this document are in Japanese. Download the installer from [Releases](https://github.com/khlizard/chainlet/releases). License: GPL-3.0-or-later.
+
 VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う、Windows 専用のプラグインホスト。プラグインを順に並べて音を通す。
 画面は WebView2（HTML/CSS/JS）、エンジンは Carla の C++ DLL。プラグインの ON / OFF やパラメータを OSC で操作できる。
+
+![Chainlet の画面](docs/screenshot.png)
+
+## インストール
+
+[Releases](https://github.com/khlizard/chainlet/releases) から `ChainletApp-win-Setup.exe` を取得して実行する。
+
+- Windows 11 (x64) で動く。管理者権限は不要。`%LOCALAPPDATA%\ChainletApp` に入り、デスクトップとスタートメニューに「Chainlet」のショートカットができる。
+- コード署名をしていないので、初回の実行時に Windows の警告（「Windows によって PC が保護されました」）が出る。「詳細情報」から「実行」を選ぶ。
+- VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入る。
+- アンインストールは Windows の「インストールされているアプリ」から行う。設定（下の「設定」のフォルダ）は残る。
+- インストールせずに使う場合は `ChainletApp-win-Portable.zip` を展開して `Chainlet.exe` を実行する。
+
+以下の「必要なもの」「ビルド」「インストーラー」は、ソースからビルドする人向け。
 
 ## 必要なもの
 
 - Windows 11 (x64)、WebView2 ランタイム
 - Visual Studio 2026 または 2022（「C++ によるデスクトップ開発」。同梱の CMake と vcpkg を使う）
 - .NET SDK 10
+- PowerShell 7（`pwsh`。スクリプトの実行に使う）
 - git（初回ビルド時に pthreads4w を取得する）
 
 ## ビルド
@@ -22,7 +39,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 ## インストーラー
 
-[Velopack](https://velopack.io/) で作る。`vpk` が必要（`dotnet tool install -g vpk`。アプリが参照する Velopack パッケージと同じ版にする）。
+[Velopack](https://velopack.io/) で作る。`vpk` が必要（`dotnet tool install -g vpk --version 1.2.161`。アプリが参照する Velopack パッケージと同じ版にする）。
 
 ```powershell
 ./scripts/pack.ps1               # エンジンとアプリをビルドして梱包
@@ -47,6 +64,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 - 画面を表示してからエンジンを開始する（前回のプロジェクトがあれば続けて読み込む。その間は「起動中」と出る）。ドライバの既定は WASAPI、サンプルレートの既定は 48000Hz（失敗したら 44100Hz）。
 - 起動に失敗した場合は画面上部に理由が出る。「オーディオ設定」でドライバ（ASIO / WASAPI / DirectSound）、デバイス、サンプルレート、バッファを変える。
 - 「オーディオ設定」の「入出力チャンネル」で、ラックの入力 L/R と出力 L/R をデバイスのどのチャンネルにつなぐかを選ぶ（ASIO ではドライバが返すチャンネル名も出る。既定は入力 1/2・出力 1/2。変更はすぐ反映され、エンジンの起動時とプロジェクトを開いたときにも設定どおりにつなぎ直す）。
+- 「オーディオ設定」の末尾の「このアプリについて」に、版数とライセンスが出る。同梱のライセンス文書もそこから開ける。
 - 「プラグインを追加」で、プラグインフォルダ内の VST3 / CLAP / VST2 を名前で検索して追加する。空白で区切った語はすべてを含むものだけを出す（例：`ozone eq`）。フォルダは同じ画面で変更できる。
 - VST2 と VST3 の両方があるプラグインは VST3 だけを出す（名前で照合する。VST3 が読み取れなかったものは VST2 も出す）。
 - VST3 は中身のプラグインを1つずつ一覧に出す（Waves の WaveShell など、1ファイルに複数入っているものも選べる）。初回は各ファイルを別プロセスで読み取るため時間がかかる。結果はキャッシュし、ファイルが変わったときだけ読み直す。
@@ -110,17 +128,20 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 
 | パス | 内容 |
 | --- | --- |
-| `engine/carla/` | Carla のソース（`git subtree --squash` で取り込み、Windows 向けに改変） |
+| `engine/carla/` | Carla のソース（下記のコミットを取り込み、Windows 向けに改変） |
 | `engine/vcpkg.json` | エンジンの依存ライブラリ（liblo, pkgconf） |
 | `src/CarlaHost.Interop/` | エンジン DLL の C# ラッパー |
 | `src/CarlaHost.Core/` | 設定、プラグインフォルダ走査（WPF 非依存） |
 | `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、C# との通信仕様は `BRIDGE.md` |
 | `tests/CarlaHost.Tests/` | xUnit テスト |
 | `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |
-| `DESIGN.md` | 画面の見た目の決定事項 |
+| `docs/` | README の画像 |
 
 ## Carla からの主な変更点
 
+元にしたのは [falkTX/Carla](https://github.com/falkTX/Carla) のコミット `97a9e0740baf6df2df942495c02532a624c44682`。変更は 2026 年 11 月に行った。
+
+- RtAudio に同梱の ASIO SDK を 2.3.4（GPLv3 で利用できる版）に差し替え
 - CMake に RtAudio / RtMidi を追加（ASIO / DirectSound / WASAPI、WinMM MIDI）
 - MSVC でビルドできるよう、OSC と RtAudio の可変長配列を置き換え
 - `CARLA_USE_OSC=ON` で liblo を有効化
@@ -142,6 +163,11 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 
 ## ライセンス
 
-GPL-2.0-or-later。全文は [LICENSE](LICENSE)。
+Copyright (C) 2026 とかげ (khlizard)
 
-`engine/carla/` は [Carla](https://github.com/falkTX/Carla)（GPL-2.0-or-later）を改変したもの。同梱のサードパーティ製ライブラリは、それぞれのライセンスに従う。
+GPL-3.0-or-later（GNU General Public License バージョン 3、またはそれ以降）。全文は [LICENSE](LICENSE)。無保証。
+
+- `engine/carla/` は [Carla](https://github.com/falkTX/Carla)（Copyright (C) Filipe Coelho、GPL-2.0-or-later）を改変したもの。ここでは GPL バージョン 3 の条件で使う。
+- 同梱しているソフトウェアと、それぞれのライセンス・著作権表示は [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) にまとめた。インストーラーにも同じ文書が入る。
+- 配布しているインストーラーに対応するソースは、このリポジトリの同じ版数のタグ（例：`v0.3.0`）。
+- ASIO は Steinberg Media Technologies GmbH の商標およびソフトウェア。VST は Steinberg Media Technologies GmbH の商標。

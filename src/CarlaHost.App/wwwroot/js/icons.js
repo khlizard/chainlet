@@ -1,4 +1,6 @@
 // Lucide のパスを直接埋め込み（外部読み込みなし）
+// Lucide (https://lucide.dev) - ISC License. Copyright (c) Lucide Contributors 2022.
+// Portions copyright (c) Cole Bemis 2013-2022 (Feather, MIT). 全文は THIRD-PARTY-NOTICES.txt
 const ICONS = {
   "chevron-up": ["m18 15-6-6-6 6"],
   "chevron-down": ["m6 9 6 6 6-6"],

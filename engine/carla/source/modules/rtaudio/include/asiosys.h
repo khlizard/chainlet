@@ -1,7 +1,23 @@
+//------------------------------------------------------------------------
+// Project     : ASIO SDK
+//
+// Category    : Interfaces
+// Filename    : common/asiosys.h
+// Created by  : Steinberg, 05/1996
+// Description : Steinberg Audio Stream I/O
+//
+//-----------------------------------------------------------------------------
+// This file is part of a Steinberg SDK. It is subject to the license terms
+// in the LICENSE file found in the top-level directory of this distribution
+// and at www.steinberg.net/sdklicenses. 
+// No part of the SDK, including this file, may be copied, modified, propagated,
+// or distributed except according to the terms contained in the LICENSE file.
+//-----------------------------------------------------------------------------
+
 #ifndef __asiosys__
 	#define __asiosys__
 
-	#if defined(WIN32) || defined(_WIN64)
+	#if defined(_WIN32) || defined(_WIN64)
 		#undef MAC 
 		#define PPC 0
 		#define WINDOWS 1
@@ -56,7 +72,6 @@
 		#endif
 
 	#else	// MAC
-
 		#define MAC 1
 		#define PPC 1
 		#define WINDOWS 0

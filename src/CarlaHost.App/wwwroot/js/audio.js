@@ -94,6 +94,8 @@ function init() {
   ready = true;
   $("#audio-close").append(icon("x"));
   $("#audio-close").addEventListener("click", () => $("#audio-dialog").close());
+  $("#about-license").addEventListener("click", () => run(() => request("openDocument", { name: "license" })));
+  $("#about-notices").addEventListener("click", () => run(() => request("openDocument", { name: "notices" })));
   $("#au-driver").addEventListener("change", async () => {
     fillDevices("");
     await loadInfo(null, null);

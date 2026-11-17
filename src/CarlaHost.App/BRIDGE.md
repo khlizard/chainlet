@@ -83,7 +83,8 @@ type PluginFile = {
 
 | cmd | args | result |
 |---|---|---|
-| `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[] }` |
+| `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl } }`（`app` は「このアプリについて」の表示用） |
+| `openDocument` | `{ name: "license" \| "notices" }` | `null`（同梱の `LICENSE.txt` / `THIRD-PARTY-NOTICES.txt` を既定のアプリで開く） |
 | `setTheme` | `{ theme }`（"auto" / "light" / "dark"。それ以外はエラー） | `Settings`（保存し、ページの配色（`prefers-color-scheme`）とタイトルバーをその場で切り替える） |
 | `setRackActive` | `{ target: "input" \| "output", active: boolean }` | `null`（ラックの入力または出力を ON/OFF。OSC で変わったときは `engineState` で届く） |
 | `clearXruns` | — | `null`（音切れの回数を 0 に戻す） |

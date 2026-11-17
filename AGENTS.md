@@ -1,5 +1,5 @@
-# carla-vst-host-controller
+# Chainlet
 
 ## やりたいこと
 
-- carleをベースに、OSCが使えて色々便利なWindows用VST Hostツールを作る
+- Carlaをベースに、OSCが使えて色々便利なWindows用VST Hostツールを作る

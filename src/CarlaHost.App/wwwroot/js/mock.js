@@ -119,7 +119,8 @@ export function createMock(emit) {
   });
 
   const commands = {
-    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list() }),
+    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/khlizard/chainlet" } }),
+    openDocument: () => null,
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
     setRackActive: ({ target, active }) => { rackActive[target] = !!active; return null; },
     clearXruns: () => { xruns = 0; return null; },

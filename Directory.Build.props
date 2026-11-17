@@ -1,5 +1,5 @@
 <Project>
-  <!-- dotnet の bin/obj をすべて build/dotnet 配下にまとめる（build/ は Dropbox 同期対象外） -->
+  <!-- dotnet の bin/obj をすべて build/dotnet 配下にまとめる（build/ は git の追跡対象外） -->
   <PropertyGroup>
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath>$(MSBuildThisFileDirectory)build\dotnet</ArtifactsPath>

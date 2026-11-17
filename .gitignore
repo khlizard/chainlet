@@ -15,6 +15,13 @@ build/
 *.suo
 TestResults/
 *.trx
+*.log
+*.nupkg
+.vscode/
+.idea/
+
+# 手元だけに置く文書（画面の見た目の決定事項）
+/DESIGN.md
 
 # Claude Code の個人設定・実行時ファイル（共有用の .claude/settings.json は対象外）
 .claude/settings.local.json

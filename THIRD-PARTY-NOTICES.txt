@@ -1,0 +1,161 @@
+Chainlet - third-party notices
+==============================
+
+Chainlet is free software, licensed under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE.txt (LICENSE in
+the source tree) for the full text.
+
+Source code: https://github.com/khlizard/chainlet
+
+The installer contains the components below. Their license files are in the
+source tree at the paths given.
+
+
+Carla (audio plugin host engine)
+--------------------------------
+Copyright (C) 2011-2025 Filipe Coelho <falktx@falktx.com>
+https://github.com/falkTX/Carla
+License: GPL-2.0-or-later (engine/carla/doc/GPL.txt). Used here under GPL
+version 3.
+Chainlet builds a modified copy of Carla as libcarla_standalone2.dll. The
+changes are listed in README.md.
+
+Libraries bundled with Carla and built into libcarla_standalone2.dll:
+
+- water (derived from JUCE 5 core modules), Copyright ROLI Ltd. and
+  Filipe Coelho. GPL-2.0-or-later / ISC.
+- lilv, serd, sord, sratom, Copyright David Robillard. ISC.
+  engine/carla/source/modules/lilv/*/COPYING
+- LV2 headers, Copyright David Robillard and others. ISC.
+- SFZero, Copyright Steve Folta, Leo Olivers and others. MIT.
+  engine/carla/source/modules/sfzero/LICENSE
+- ysfx, Copyright Jean Pierre Cimalando. Apache-2.0.
+  engine/carla/source/modules/ysfx/LICENSE-2.0.txt
+  with WDL / EEL2 (Copyright Cockos Incorporated, zlib-style license),
+  dr_libs and stb (public domain or MIT-0 / MIT).
+- zita-resampler, Copyright Fons Adriaensen. GPL-3.0-or-later.
+- rtmempool, Copyright Nedko Arnaudov and Juuso Alasuutari. GPL-2.0-or-later.
+- vestige (VST2 compatible header), Copyright Javier Serrano Polo.
+  GPL-2.0-or-later.
+- travesty (VST3 compatible headers), Copyright Filipe Coelho. ISC.
+- RtAudio and RtMidi, Copyright (c) 2001-2017 Gary P. Scavone. MIT-style
+  license, reproduced below.
+
+
+Steinberg ASIO SDK 2.3.4
+------------------------
+(c) 2025, Steinberg Media Technologies GmbH, All Rights Reserved
+https://www.steinberg.net/developers/
+License: used under the GNU General Public License version 3 option of the
+SDK's dual license.
+engine/carla/source/modules/rtaudio/include/ASIO-SDK-LICENSE.txt
+The host helper files (asiodrivers, asiolist, ginclude) carry a BSD
+3-clause license in their headers.
+
+ASIO is a trademark and software of Steinberg Media Technologies GmbH.
+VST is a trademark of Steinberg Media Technologies GmbH.
+
+
+liblo (OSC library, liblo.dll)
+------------------------------
+Copyright (C) Steve Harris, Stephen Sinclair and others
+https://github.com/radarsat1/liblo
+License: LGPL-2.1-or-later. liblo.dll is a separate file and can be replaced
+with your own build.
+
+
+Pthreads4w 3.0 (linked into libcarla_standalone2.dll)
+----------------------------------------------------
+Copyright 1998 John E. Bossom
+Copyright 1999-2018, Pthreads4w contributors
+https://sourceforge.net/projects/pthreads4w/
+License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+This product includes software developed through the collaborative effort of
+several individuals, each of whom is listed in the file CONTRIBUTORS included
+with the Pthreads4w source.
+
+
+Lucide icons (six icon paths in the user interface)
+---------------------------------------------------
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+Contributors 2022.
+https://lucide.dev
+License: ISC
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+
+Velopack (installer and Velopack.dll)
+-------------------------------------
+Copyright (c) Velopack Ltd, Caelan Sayler, Kevin Bost
+https://github.com/velopack/velopack
+License: MIT
+
+
+Microsoft WebView2 SDK (Microsoft.Web.WebView2.*.dll, WebView2Loader.dll)
+-------------------------------------------------------------------------
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   * Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+   * The name of Microsoft Corporation, or the names of its contributors may
+     not be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+.NET runtime (bundled, self-contained)
+--------------------------------------
+Copyright (c) .NET Foundation and Contributors
+https://github.com/dotnet/runtime
+License: MIT
+
+
+MIT license text (SFZero, Velopack, .NET runtime; RtAudio and RtMidi use the
+same grant with an added, non-binding request to send modifications upstream)
+-----------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -5,6 +5,7 @@ import { initRack } from "./rack.js";
 import { initDetail, onParameterChanged } from "./detail.js";
 import { initMeters, onLevels } from "./meters.js";
 import { initTheme, syncTheme } from "./theme.js";
+import { $ } from "./dom.js";
 
 onEvent("engineState", (e) => setEngine(e));
 onEvent("pluginsChanged", (list) => setPlugins(list));
@@ -34,6 +35,8 @@ initTheme();
 try {
   const s = await request("getState");
   store.settings = s.settings;
+  $("#about-version").textContent = `Chainlet ${s.app.version}`;
+  $("#about-source").textContent = s.app.sourceUrl;
   syncTheme();
   setEngine(s.engine);
   setPlugins(s.plugins);
