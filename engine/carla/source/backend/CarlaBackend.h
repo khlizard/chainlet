@@ -1264,7 +1264,15 @@ typedef enum {
      * @a value1   New width
      * @a value2   New height
      */
-    ENGINE_CALLBACK_EMBED_UI_RESIZED = 48
+    ENGINE_CALLBACK_EMBED_UI_RESIZED = 48,
+
+    /*!
+     * Chainlet: a project is about to load one of its plugins (sent before the plugin is created).
+     * The host can record it, so that a crash or hang during loading can be traced to the plugin.
+     * @a value1   Index of the plugin entry in the project (0-based, counting only "Plugin" elements)
+     * @a valueStr Plugin name as saved in the project
+     */
+    ENGINE_CALLBACK_PROJECT_LOAD_PLUGIN_STARTED = 49
 
 } EngineCallbackOpcode;
 

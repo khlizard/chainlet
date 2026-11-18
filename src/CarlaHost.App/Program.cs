@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -25,6 +26,11 @@ public static class Program
         if (args.Length == 2 && args[0] == "--scan-vst3")
             return ScanVst3(args[1]); // WPF のオブジェクトは一切作らない
 
+        // 読み込みが固まって起動し直すとき（LoadGuard）は、前のプロセスが終わるのを待ってから二重起動を判定する
+        int after = Array.IndexOf(args, "--after");
+        if (after >= 0 && after + 1 < args.Length && int.TryParse(args[after + 1], out int previous))
+            WaitForExit(previous);
+
         // 2 つ目を起動すると ASIO と OSC のポートを取り合うので、動いている方を前に出して終わる
         using var mutex = new Mutex(initiallyOwned: true, InstanceMutexName, out bool first);
         if (!first)
@@ -50,6 +56,19 @@ public static class Program
         ActivateSignal.Dispose();
         ActivateSignal = null;
         return code;
+    }
+
+    private static void WaitForExit(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            p.WaitForExit(15000);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // もう終わっている
+        }
     }
 
     private static void InitLogging()

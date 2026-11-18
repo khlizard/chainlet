@@ -23,6 +23,7 @@ public sealed class EngineService : IDisposable
     private readonly HashSet<uint> _visibleUis = new();
     private bool _pluginsDirty, _engineDirty, _suppress, _disposed;
     private string? _restoreFile;
+    private readonly LoadGuard _guard = new(); // 読み込みの途中で落ちた・固まったときに、どこで止まったかを残す
     private string _currentDriver = "";
     private long _quietUntil; // これより前に届いたエンジンからの通知は「変更」に数えない（読み込み直後にプラグインが出す通知）
     private bool _inputActive = true, _outputActive = true; // ラックの入力・出力の ON/OFF。保存しない（起動のたびに ON）
@@ -92,36 +93,122 @@ public sealed class EngineService : IDisposable
 
     public void Start()
     {
-        string? last = Settings.LastProject;
+        // 前回の読み込みが途中で終わっていたら（落ちた・固まった）、どうするかを決める
+        var recovery = Recover();
+        string? last = recovery.Decision == LoadRecord.NoProject ? null : recovery.Project ?? Settings.LastProject;
         bool exists = !string.IsNullOrEmpty(last) && File.Exists(last);
         string? openError = null;
-        if (exists && ProjectFile.HasExtension(last))
+        bool skipped = false;
+        using (_guard.Begin(LoadRecord.Startup, exists ? last : null))
         {
-            // 設定もプロジェクトのものにしてから起動する（ラックは起動に成功した時点で復元される）
-            try
+            if (exists)
             {
-                PrepareChainletProject(last!);
-                ProjectPath = last;
-                SaveSettings();
+                // 設定もプロジェクトのものにしてから起動する（ラックは起動に成功した時点で復元される）
+                try
+                {
+                    if (ProjectFile.HasExtension(last)) PrepareChainletProject(last!);
+                    else PrepareCarxpProject(last!);
+                    if (recovery.Decision == LoadRecord.SkipPlugin)
+                        skipped = RackXml.RemovePlugin(_restoreFile!, recovery.PluginIndex, recovery.PluginName);
+                    SetProject(last);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    openError = ex.Message;
+                }
             }
-            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            if (recovery.Decision == LoadRecord.NoEngine)
             {
-                openError = ex.Message;
+                LastError = "前回、オーディオデバイスを開く途中で止まったため、エンジンを起動していません。「オーディオ設定」でデバイスを確認して「適用」してください。";
+                AppLog.Info("エンジンを起動せずに開く");
+            }
+            else
+            {
+                StartEngine();
             }
         }
-        StartEngine();
         _timer.Start();
         if (openError is not null) Raise("error", new { message = "プロジェクトを開けませんでした: " + openError });
-        if (_engine.IsRunning && exists && !ProjectFile.HasExtension(last))
-        {
-            if (_engine.LoadProject(last!)) ProjectPath = last;
-            else Raise("error", new { message = "プロジェクトを開けませんでした: " + _engine.LastError });
-            ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
-        }
         if (ProjectPath is not null) AppLog.Info("プロジェクトを開いた: " + ProjectPath);
         ClearModified();
+        if (recovery.Decision == LoadRecord.SkipPlugin && exists)
+        {
+            string plugin = $"「{recovery.PluginName}」";
+            if (skipped)
+            {
+                MarkModified(); // 外した状態は、保存するまでプロジェクトに残らない
+                AppLog.Info($"プラグインを外して開いた: {recovery.PluginName}（{recovery.PluginIndex} 番）");
+                Raise("error", new { message = $"{plugin}を外してプロジェクトを開きました。保存すると、プロジェクトからも外れます。" });
+            }
+            else
+            {
+                Raise("error", new { message = $"{plugin}がプロジェクトに見つからなかったため、そのまま開きました。" });
+            }
+        }
         _pluginsDirty = true;
         _engineDirty = true;
+    }
+
+    private sealed record Recovery(string? Decision, string? Project, int PluginIndex, string? PluginName);
+    private static readonly Recovery NoRecovery = new(null, null, -1, null);
+
+    /// <summary>
+    /// 前回の読み込みの記録（loading.json）が残っていれば、途中で終わったということ。
+    /// 固まって「終了して起動し直す」を選んでいればそのとおりにし、落ちていた場合はダイアログで聞く。
+    /// </summary>
+    private Recovery Recover()
+    {
+        var r = LoadRecordStore.Take(LoadGuard.RecordPath);
+        if (r is null) return NoRecovery;
+        var crash = r.Decision is null ? CrashInfo.Find(r.Pid, r.StartedUtc) : null;
+        AppLog.Info("前回の読み込みが途中で終わっていた: " + LoadGuard.Summary(r)
+            + (r.Decision is null ? "" : $"（選んだ対応: {r.Decision}）")
+            + (crash is null ? "" : $"（Windows の記録: {crash}）"));
+        if (r.Stage == "") return NoRecovery;
+
+        string? project = r.Project is not null && File.Exists(r.Project) ? r.Project : null;
+        if (r.Decision is { } decided)
+        {
+            return decided switch
+            {
+                LoadRecord.SkipPlugin when project is not null => new(decided, project, r.PluginIndex, r.PluginName),
+                LoadRecord.NoEngine => new(decided, project, -1, null),
+                LoadRecord.NoProject => new(decided, null, -1, null),
+                _ => NoRecovery,
+            };
+        }
+
+        string? detail = crash is { IsGeneric: false } ? $"Windows の記録では、{crash} で終了しています。" : null;
+        if (r.Stage == LoadRecord.StageEngine)
+        {
+            string device = $"オーディオデバイス「{r.Device}」（{r.Driver}）";
+            if (r.Operation == LoadRecord.ProbeDevice)
+            {
+                ChoiceDialog.Ask($"前回、オーディオ設定で{device}を調べる途中で Chainlet が終了しました。このドライバは使えない可能性があります。", detail, ["OK"]);
+                return NoRecovery;
+            }
+            int a = ChoiceDialog.Ask($"前回、{device}を開く途中で Chainlet が終了しました。", detail,
+                ["エンジンを起動せずに開く（オーディオ設定を確認してから適用する）", "もう一度試す"]);
+            AppLog.Info("前回の終了への対応: " + (a == 0 ? "エンジンを起動せずに開く" : "もう一度試す"));
+            return a == 0 ? new(LoadRecord.NoEngine, project, -1, null) : NoRecovery;
+        }
+
+        string plugin = LoadGuard.PluginLabel(r);
+        if (r.Operation == LoadRecord.AddPlugin || project is null)
+        {
+            string doing = r.Operation == LoadRecord.AddPlugin ? "追加する" : "読み込む";
+            ChoiceDialog.Ask($"前回、{plugin}を{doing}途中で Chainlet が終了しました。このプラグインは Chainlet では正しく動かない可能性があります。", detail, ["OK"]);
+            return NoRecovery;
+        }
+        int c = ChoiceDialog.Ask($"前回、プロジェクト「{Path.GetFileName(project)}」の{plugin}を読み込む途中で Chainlet が終了しました。", detail,
+            ["このプラグインを外して開く", "プロジェクトを開かずに起動する", "そのまま開く"]);
+        AppLog.Info("前回の終了への対応: " + c switch { 0 => "プラグインを外して開く", 1 => "プロジェクトを開かずに起動", _ => "そのまま開く" });
+        return c switch
+        {
+            0 => new(LoadRecord.SkipPlugin, project, r.PluginIndex, r.PluginName),
+            1 => new(LoadRecord.NoProject, null, -1, null),
+            _ => NoRecovery,
+        };
     }
 
     private static string TempRackPath() => Path.Combine(Path.GetTempPath(), "chainlet-" + Guid.NewGuid().ToString("N") + ".carxp");
@@ -140,12 +227,22 @@ public sealed class EngineService : IDisposable
         file.Settings.ApplyTo(Settings);
     }
 
+    /// <summary>Carla の .carxp を一時ファイルに写し、次にエンジンが起動したら復元するものにする（設定は変えない）。</summary>
+    private void PrepareCarxpProject(string path)
+    {
+        string tmp = TempRackPath();
+        File.Copy(path, tmp, overwrite: true);
+        if (_restoreFile is { } old) { try { File.Delete(old); } catch { } }
+        _restoreFile = tmp;
+    }
+
     private bool StartEngine()
     {
         string driver = Settings.Driver;
         var drivers = CarlaEngine.GetDriverNames();
         if (string.IsNullOrEmpty(driver))
             driver = drivers.Contains("WASAPI") ? "WASAPI" : drivers.FirstOrDefault() ?? "";
+        _guard.Engine(driver, Settings.Device);
         if (driver == AsioDriver && !_engine.IsRunning) PrefetchAsio(drivers);
         _currentDriver = driver;
 
@@ -249,6 +346,7 @@ public sealed class EngineService : IDisposable
         _timer.Stop();
         try { StopEngine(); } catch { }
         _engine.Dispose();
+        _guard.Dispose();
     }
 
     // ---- 定期処理・コールバック -----------------------------------------------------
@@ -369,6 +467,12 @@ public sealed class EngineService : IDisposable
     {
         // エンジンのスレッドから呼ばれることがある。UI スレッドへ移して処理する
         if (_disposed) return;
+        // プロジェクトの読み込み中は、エンジンの呼び出しの途中で同期的に届く。その場で記録する
+        if (e.Action == EngineCallbackOpcode.ProjectLoadPluginStarted)
+        {
+            _guard.Plugin(e.Value1, e.ValueString);
+            return;
+        }
         _dispatcher.BeginInvoke(() => HandleCallback(e));
     }
 
@@ -426,9 +530,16 @@ public sealed class EngineService : IDisposable
         foreach (var i in shifted) _visibleUis.Add(i);
     }
 
+    // ログ用：日本語を \uXXXX にせず、1行で書く
+    private static readonly JsonSerializerOptions LogJson = new(SettingsStore.Json)
+    {
+        WriteIndented = false,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     private void Raise(string name, object? data)
     {
-        if (name == "error") AppLog.Error("画面に出したエラー: " + JsonSerializer.Serialize(data, SettingsStore.Json).ReplaceLineEndings(" "));
+        if (name == "error") AppLog.Error("画面に出したエラー: " + JsonSerializer.Serialize(data, LogJson));
         EventRaised?.Invoke(name, data);
     }
 
@@ -546,7 +657,12 @@ public sealed class EngineService : IDisposable
         bool asio = driverIndex >= 0 && driverIndex < names.Count && names[driverIndex] == AsioDriver;
         if (asio && AsioRunning)
             return _asioInfo.TryGetValue(device, out var cached) ? cached : null;
-        var info = QueryDeviceInfo((uint)driverIndex, device);
+        DeviceInfoDto? info;
+        using (_guard.Begin(LoadRecord.ProbeDevice))
+        {
+            _guard.Engine(driverIndex >= 0 && driverIndex < names.Count ? names[driverIndex] : "?", device);
+            info = QueryDeviceInfo((uint)driverIndex, device);
+        }
         if (asio) _asioInfo[device] = info;
         return info;
     }
@@ -601,6 +717,7 @@ public sealed class EngineService : IDisposable
         _suppress = true;
         try
         {
+            using var guard = _guard.Begin(LoadRecord.ApplyAudio, ProjectPath);
             if (_engine.IsRunning)
             {
                 if (_engine.PluginCount > 0)
@@ -731,7 +848,13 @@ public sealed class EngineService : IDisposable
             "CLAP" => PluginType.Clap,
             _ => throw new ArgumentException("未対応のプラグイン種別: " + type),
         };
-        if (!_engine.AddPlugin(t, path, null, label))
+        bool added;
+        using (_guard.Begin(LoadRecord.AddPlugin))
+        {
+            _guard.Plugin(-1, string.IsNullOrEmpty(label) ? Path.GetFileNameWithoutExtension(path) : label);
+            added = _engine.AddPlugin(t, path, null, label);
+        }
+        if (!added)
         {
             AppLog.Error($"プラグインを追加できません: {type} {path} {label} : {_engine.LastError}");
             throw new InvalidOperationException(_engine.LastError ?? "プラグインを追加できませんでした。");
@@ -866,6 +989,7 @@ public sealed class EngineService : IDisposable
         };
         if (dlg.ShowDialog() != true) return null;
         string path = dlg.FileName;
+        using var guard = _guard.Begin(LoadRecord.OpenProject, path);
 
         if (ProjectFile.HasExtension(path))
         {

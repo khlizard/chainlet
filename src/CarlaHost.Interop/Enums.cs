@@ -165,6 +165,8 @@ public enum EngineCallbackOpcode
     ParameterMappedRangeChanged = 46,
     PatchbayClientPositionChanged = 47,
     EmbedUiResized = 48,
+    /// <summary>Chainlet で追加。プロジェクトがプラグインを読み込み始める（Value1 = プロジェクト内の番号、ValueString = 名前）。</summary>
+    ProjectLoadPluginStarted = 49,
 }
 
 /// <summary>PLUGIN_* ヒント (CarlaBackend.h)。</summary>

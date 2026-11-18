@@ -2941,6 +2941,8 @@ bool CarlaEngine::loadProjectInternal(water::XmlDocument& xmlDoc, const bool alw
     }
 
     // and we handle plugins
+    int pluginEntryIndex = 0;
+
     for (XmlElement* elem = xmlElement->getFirstChildElement(); elem != nullptr; elem = elem->getNextElement())
     {
         const water::String& tagName(elem->getTagName());
@@ -2949,6 +2951,11 @@ bool CarlaEngine::loadProjectInternal(water::XmlDocument& xmlDoc, const bool alw
         {
             CarlaStateSave stateSave;
             stateSave.fillFromXmlElement(isPreset ? xmlElement.get() : elem);
+
+            // Chainlet: tell the host which plugin is about to load (to trace crashes and hangs)
+            if (! isPreset)
+                callback(true, false, ENGINE_CALLBACK_PROJECT_LOAD_PLUGIN_STARTED, 0,
+                         pluginEntryIndex++, 0, 0, 0.0f, stateSave.name);
 
             if (pData->aboutToClose)
                 return true;

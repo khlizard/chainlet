@@ -435,6 +435,9 @@ class RTAUDIO_DLL_PUBLIC RtAudio
   */
   RtAudio::DeviceInfo getDeviceInfo( unsigned int device );
 
+  //! Chainlet: return the name of a device without opening it where the API allows (ASIO).
+  std::string getDeviceName( unsigned int device );
+
   //! A function that returns the index of the default output device.
   /*!
     If the underlying audio API does not provide a "default
@@ -691,6 +694,7 @@ public:
   virtual RtAudio::Api getCurrentApi( void ) const = 0;
   virtual unsigned int getDeviceCount( void ) = 0;
   virtual RtAudio::DeviceInfo getDeviceInfo( unsigned int device ) = 0;
+  virtual std::string getDeviceName( unsigned int device );
   virtual unsigned int getDefaultInputDevice( void );
   virtual unsigned int getDefaultOutputDevice( void );
   void openStream( RtAudio::StreamParameters *outputParameters,
@@ -841,6 +845,7 @@ protected:
 inline RtAudio::Api RtAudio :: getCurrentApi( void ) const { return rtapi_->getCurrentApi(); }
 inline unsigned int RtAudio :: getDeviceCount( void ) { return rtapi_->getDeviceCount(); }
 inline RtAudio::DeviceInfo RtAudio :: getDeviceInfo( unsigned int device ) { return rtapi_->getDeviceInfo( device ); }
+inline std::string RtAudio :: getDeviceName( unsigned int device ) { return rtapi_->getDeviceName( device ); }
 inline unsigned int RtAudio :: getDefaultInputDevice( void ) { return rtapi_->getDefaultInputDevice(); }
 inline unsigned int RtAudio :: getDefaultOutputDevice( void ) { return rtapi_->getDefaultOutputDevice(); }
 inline void RtAudio :: closeStream( void ) { return rtapi_->closeStream(); }
@@ -946,6 +951,7 @@ public:
   RtAudio::Api getCurrentApi( void ) const { return RtAudio::WINDOWS_ASIO; }
   unsigned int getDeviceCount( void );
   RtAudio::DeviceInfo getDeviceInfo( unsigned int device );
+  std::string getDeviceName( unsigned int device );
   void closeStream( void );
   void startStream( void );
   void stopStream( void );
@@ -961,7 +967,7 @@ public:
   private:
 
   std::vector<RtAudio::DeviceInfo> devices_;
-  void saveDeviceInfo( void );
+  void saveDeviceInfo( unsigned int openDevice );
   bool coInitialized_;
   bool probeDeviceOpen( unsigned int device, StreamMode mode, unsigned int channels,
                         unsigned int firstChannel, unsigned int sampleRate,

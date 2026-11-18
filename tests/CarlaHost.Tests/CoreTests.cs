@@ -223,4 +223,70 @@ public class CoreTests : IDisposable
         Assert.Equal(Path.Combine(root, AppPaths.AppName), dir);
         Assert.False(Directory.Exists(dir));
     }
+
+    // 読み込みの記録は、書いたものが読め、読んだら消える（次の起動で一度だけ扱う）
+    [Fact]
+    public void LoadRecord_WriteThenTake_ReturnsAndDeletes()
+    {
+        string path = Path.Combine(_dir, "loading.json");
+        var record = new LoadRecord
+        {
+            Pid = 1234, StartedUtc = new DateTime(2026, 11, 17, 12, 0, 0, DateTimeKind.Utc), Operation = LoadRecord.Startup,
+            Stage = LoadRecord.StagePlugin, Driver = "ASIO", Device = "Dev", Project = @"C:\p.chainlet",
+            PluginIndex = 2, PluginName = "EQ", Decision = LoadRecord.SkipPlugin,
+        };
+        LoadRecordStore.Write(path, record);
+        Assert.Equal(record, LoadRecordStore.Take(path));
+        Assert.False(File.Exists(path));
+        Assert.Null(LoadRecordStore.Take(path));
+    }
+
+    [Fact]
+    public void LoadRecord_Take_BrokenFileIsIgnoredAndDeleted()
+    {
+        Directory.CreateDirectory(_dir);
+        string path = Path.Combine(_dir, "loading.json");
+        File.WriteAllText(path, "{ broken");
+        Assert.Null(LoadRecordStore.Take(path));
+        Assert.False(File.Exists(path));
+    }
+
+    private string WriteRack(params string[] names)
+    {
+        Directory.CreateDirectory(_dir);
+        string path = Path.Combine(_dir, "rack.carxp");
+        var plugins = string.Concat(names.Select(n => $"\n <Plugin>\n  <Info>\n   <Type>VST3</Type>\n   <Name>{n}</Name>\n  </Info>\n  <Data><Active>Yes</Active></Data>\n </Plugin>"));
+        File.WriteAllText(path, $"<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE CARLA-PROJECT>\n<CARLA-PROJECT VERSION='2.5'>\n <EngineSettings><ProcessMode>Rack</ProcessMode></EngineSettings>{plugins}\n</CARLA-PROJECT>\n");
+        return path;
+    }
+
+    private static List<string> RackNames(string path) =>
+        System.Xml.Linq.XDocument.Load(path).Root!.Elements("Plugin").Select(p => p.Element("Info")!.Element("Name")!.Value).ToList();
+
+    [Fact]
+    public void RackXml_RemovePlugin_ByIndex()
+    {
+        string path = WriteRack("A", "B", "C");
+        Assert.True(RackXml.RemovePlugin(path, 1, "B"));
+        Assert.Equal(["A", "C"], RackNames(path));
+        Assert.Contains("<EngineSettings>", File.ReadAllText(path));
+    }
+
+    // 保存後に並べ替えたなどで番号の位置の名前が違うときは、同じ名前のものを外す
+    [Fact]
+    public void RackXml_RemovePlugin_FallsBackToName()
+    {
+        string path = WriteRack("A", "B", "C");
+        Assert.True(RackXml.RemovePlugin(path, 0, "C"));
+        Assert.Equal(["A", "B"], RackNames(path));
+    }
+
+    [Fact]
+    public void RackXml_RemovePlugin_NotFoundLeavesFile()
+    {
+        string path = WriteRack("A", "B");
+        string before = File.ReadAllText(path);
+        Assert.False(RackXml.RemovePlugin(path, 5, "Z"));
+        Assert.Equal(before, File.ReadAllText(path));
+    }
 }

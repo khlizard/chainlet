@@ -248,6 +248,11 @@ public:
             {
                 for (uint i=0; i < devCount; ++i)
                 {
+                    // Chainlet: compare names first, so that only the selected device is opened
+                    // (RtAudio loads an ASIO driver to read its info, and some drivers crash or hang without their device)
+                    if (fAudio.getDeviceName(i) != pData->options.audioDevice)
+                        continue;
+
                     RtAudio::DeviceInfo devInfo(fAudio.getDeviceInfo(i));
 
                     if (devInfo.probed && devInfo.outputChannels > 0 && devInfo.name == pData->options.audioDevice)
@@ -263,6 +268,14 @@ public:
                         break;
                     }
                 }
+            }
+
+            // Chainlet: with ASIO, do not fall back to some other driver when the selected one cannot be used
+            if (! deviceSet && fAudio.getCurrentApi() == RtAudio::WINDOWS_ASIO
+                && pData->options.audioDevice != nullptr && pData->options.audioDevice[0] != '\0')
+            {
+                setLastError("The selected ASIO device is not available");
+                return false;
             }
 
             if (! deviceSet)
@@ -1247,6 +1260,16 @@ const char* const* getRtAudioApiDeviceNames(const uint index)
 
         for (uint i=0; i < devCount; ++i)
         {
+            // Chainlet: list ASIO drivers by name without loading each of them
+            if (api == RtAudio::WINDOWS_ASIO)
+            {
+                const std::string name(rtAudio.getDeviceName(i));
+
+                if (! name.empty())
+                    devNames.append(name.c_str());
+                continue;
+            }
+
             RtAudio::DeviceInfo devInfo(rtAudio.getDeviceInfo(i));
 
             if (devInfo.probed && devInfo.outputChannels > 0 /*&& (devInfo.nativeFormats & RTAUDIO_FLOAT32) != 0*/)
@@ -1308,14 +1331,22 @@ const EngineDriverDeviceInfo* getRtAudioDeviceInfo(const uint index, const char*
         uint i;
         for (i=0; i < devCount; ++i)
         {
-            rtAudioDevInfo = rtAudio.getDeviceInfo(i);
-
-            if (rtAudioDevInfo.name == deviceName)
+            // Chainlet: compare names first, so that only the requested device is opened
+            if (deviceName != nullptr && rtAudio.getDeviceName(i) == deviceName)
+            {
+                rtAudioDevInfo = rtAudio.getDeviceInfo(i);
                 break;
+            }
         }
 
         if (i == devCount)
+        {
+            // Chainlet: with ASIO, do not open some other driver instead
+            if (api == RtAudio::WINDOWS_ASIO)
+                return nullptr;
+
             rtAudioDevInfo = rtAudio.getDeviceInfo(rtAudio.getDefaultOutputDevice());
+        }
 
     } CARLA_SAFE_EXCEPTION_RETURN("RtAudio device discovery", nullptr);
 

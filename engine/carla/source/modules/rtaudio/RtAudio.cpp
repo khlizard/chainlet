@@ -372,6 +372,12 @@ unsigned int RtApi :: getDefaultOutputDevice( void )
   return 0;
 }
 
+// Chainlet: subclasses that can read the name without opening the device override this.
+std::string RtApi :: getDeviceName( unsigned int device )
+{
+  return getDeviceInfo( device ).name;
+}
+
 void RtApi :: closeStream( void )
 {
   // MUST be implemented in subclasses!
@@ -2646,6 +2652,18 @@ unsigned int RtApiAsio :: getDeviceCount( void )
   return (unsigned int) drivers.asioGetNumDev();
 }
 
+// Chainlet: read the driver name from the registry without loading the driver.
+// Loading an ASIO driver whose device is absent can crash or hang the process,
+// so callers compare names first and open only the driver they need.
+std::string RtApiAsio :: getDeviceName( unsigned int device )
+{
+  if ( device >= getDeviceCount() ) return std::string();
+
+  char driverName[32];
+  if ( drivers.asioGetDriverName( (int) device, driverName, 32 ) != ASE_OK ) return std::string();
+  return std::string( driverName );
+}
+
 RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
 {
   RtAudio::DeviceInfo info;
@@ -2794,14 +2812,23 @@ static void bufferSwitch( long index, ASIOBool /*processNow*/ )
   object->callbackEvent( index );
 }
 
-void RtApiAsio :: saveDeviceInfo( void )
+// Chainlet: probe only the device being opened. Other drivers keep just their name
+// (loading an ASIO driver whose device is absent can crash or hang the process).
+void RtApiAsio :: saveDeviceInfo( unsigned int openDevice )
 {
   devices_.clear();
 
   unsigned int nDevices = getDeviceCount();
   devices_.resize( nDevices );
-  for ( unsigned int i=0; i<nDevices; i++ )
-    devices_[i] = getDeviceInfo( i );
+  for ( unsigned int i=0; i<nDevices; i++ ) {
+    if ( i == openDevice ) {
+      devices_[i] = getDeviceInfo( i );
+    }
+    else {
+      devices_[i].probed = false;
+      devices_[i].name = getDeviceName( i );
+    }
+  }
 }
 
 bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigned int channels,
@@ -2832,7 +2859,7 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigne
     // because ASIO does not allow multiple devices to run at the same
     // time.  Thus, we'll probe the system before opening a stream and
     // save the results for use by getDeviceInfo().
-    this->saveDeviceInfo();
+    this->saveDeviceInfo( device );
 
     if ( !drivers.loadDriver( driverName ) ) {
       errorStream_ << "RtApiAsio::probeDeviceOpen: unable to load driver (" << driverName << ").";

@@ -232,6 +232,50 @@ public class EngineTests
         }
     }
 
+    // プロジェクトの読み込み中、プラグインごとに「読み込み始め」の通知が、番号と名前つきで同期的に届く
+    // （落ちた・固まったときに、どのプラグインかを記録するため）
+    [Fact]
+    public void Project_Load_ReportsEachPluginBeforeLoading()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"carlahost-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var engine = StartDummy();
+            Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+            Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+            string path = Path.Combine(dir, "two.carxp");
+            Assert.True(engine.SaveProject(path), engine.LastError);
+            var saved = System.Xml.Linq.XDocument.Load(path).Root!.Elements("Plugin")
+                .Select(p => p.Element("Info")!.Element("Name")!.Value).ToList();
+            Assert.Equal(2, saved.Count);
+
+            var started = new List<(int Index, string? Name, uint CountThen)>();
+            engine.Callback += (_, e) =>
+            {
+                if (e.Action == EngineCallbackOpcode.ProjectLoadPluginStarted)
+                    started.Add((e.Value1, e.ValueString, engine.PluginCount));
+            };
+            Assert.True(engine.RemoveAllPlugins(), engine.LastError);
+            Assert.True(engine.LoadProject(path), engine.LastError);
+
+            Assert.Equal([(0, saved[0], 0u), (1, saved[1], 1u)], started);
+            Assert.Equal(2u, engine.PluginCount);
+
+            // 「このプラグインを外して開く」：外したプロジェクトは 1 つだけ読み込む
+            started.Clear();
+            Assert.True(CarlaHost.Core.RackXml.RemovePlugin(path, 0, saved[0]));
+            Assert.True(engine.RemoveAllPlugins(), engine.LastError);
+            Assert.True(engine.LoadProject(path), engine.LastError);
+            Assert.Equal(1u, engine.PluginCount);
+            Assert.Equal([(0, saved[1], 0u)], started);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
     [Fact]
     public void Project_SaveAndLoad_RoundTrip()
     {
