@@ -1,5 +1,28 @@
 # Chainlet
 
-## やりたいこと
+- Windows 用の VST ホスト。Carla のエンジンを使い、OSC で操作できる
+- 使い方・設定・ビルド手順の詳細は README.md
 
-- Carlaをベースに、OSCが使えて色々便利なWindows用VST Hostツールを作る
+## 構成
+
+- `engine/carla/`：改変した Carla。`libcarla_standalone2.dll` になる
+- `src/CarlaHost.Interop/`：エンジン DLL の C# ラッパー
+- `src/CarlaHost.Core/`：設定・プロジェクト・ファイル処理（WPF に依存しない）
+- `src/CarlaHost.App/`：WPF + WebView2 のアプリ。画面は `wwwroot/`
+- `tests/CarlaHost.Tests/`：xUnit のテスト
+
+## コマンド（PowerShell 7）
+
+- ビルド：`pwsh -File scripts/build.ps1`
+- テスト：`pwsh -File scripts/test.ps1`
+- インストーラー：`pwsh -File scripts/pack.ps1`（Velopack、出力先は `build/releases/`）
+
+## 決まりごと
+
+- コード内の名前は `CarlaHost.*` のまま。製品名だけが Chainlet
+- Carla を変えたら、README の「Carla からの主な変更点」に書く
+- 画面と C# の通信を変えたら、`src/CarlaHost.App/BRIDGE.md` も直す
+- 使い方・設定・コマンドを変えたら、README も直す
+- インストーラーを作る前に、csproj の `<Version>` を上げる（同じ版数では作れない）
+- Chainlet が起動中だとビルドできない。閉じてからビルドする
+- ライセンスは GPL-3.0-or-later。第三者のライブラリを足したら `THIRD-PARTY-NOTICES.txt` に書く
