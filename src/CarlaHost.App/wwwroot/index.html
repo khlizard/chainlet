@@ -10,6 +10,8 @@
 </head>
 <body>
   <header class="topbar" id="topbar">
+    <button type="button" class="btn" id="menu-button" popovertarget="main-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu">メニュー</button>
+    <div class="menu" id="main-menu" role="menu" aria-label="メニュー" popover></div>
     <h1 class="app-name">Chainlet</h1>
     <div class="engine-status" id="engine-status"></div>
     <div class="engine-status" id="runtime-status"></div>
@@ -20,11 +22,6 @@
     <button type="button" class="btn" id="osc-status"></button>
     <span class="project-name" id="project-name"></span>
     <div class="topbar-actions" id="topbar-actions"></div>
-    <select id="theme-select" aria-label="テーマ">
-      <option value="auto">テーマ: 自動</option>
-      <option value="light">テーマ: ライト</option>
-      <option value="dark">テーマ: ダーク</option>
-    </select>
   </header>
 
   <div class="error-bar" id="error-bar" role="alert" hidden>
@@ -138,21 +135,27 @@
             <p class="muted">ドライバやデバイスを変えたあとは、適用してから選び直してください。</p>
           </div>
         </fieldset>
-        <section class="field-group" aria-labelledby="about-h">
-          <h3 id="about-h">このアプリについて</h3>
-          <p id="about-version"></p>
-          <p class="muted">ライセンスは GPL-3.0-or-later。ソースコードは <span id="about-source"></span> にあります。</p>
-          <div class="add-actions">
-            <button type="button" class="btn" id="about-license">ライセンスを開く</button>
-            <button type="button" class="btn" id="about-notices">同梱ソフトの表示を開く</button>
-          </div>
-        </section>
       </div>
       <div class="dialog-foot">
         <p class="form-error" id="audio-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary" id="audio-apply">適用</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="about-dialog" class="dialog-narrow" aria-labelledby="about-h">
+    <div class="dialog-head">
+      <h2 id="about-h">このアプリについて</h2>
+      <button type="button" class="btn btn-icon" id="about-close" aria-label="閉じる"></button>
+    </div>
+    <div class="dialog-body">
+      <p id="about-version"></p>
+      <p class="muted">ライセンスは GPL-3.0-or-later。ソースコードは <span id="about-source"></span> にあります。</p>
+      <div class="add-actions">
+        <button type="button" class="btn" id="about-license">ライセンスを開く</button>
+        <button type="button" class="btn" id="about-notices">同梱ソフトの表示を開く</button>
+      </div>
+    </div>
   </dialog>
 
 </body>

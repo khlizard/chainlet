@@ -4,7 +4,9 @@ import { initTopbar } from "./topbar.js";
 import { initRack } from "./rack.js";
 import { initDetail, onParameterChanged } from "./detail.js";
 import { initMeters, onLevels } from "./meters.js";
-import { initTheme, syncTheme } from "./theme.js";
+import { syncTheme } from "./theme.js";
+import { initMenu } from "./menu.js";
+import { initAbout } from "./about.js";
 import { $ } from "./dom.js";
 
 onEvent("engineState", (e) => setEngine(e));
@@ -30,7 +32,8 @@ initTopbar();
 initRack();
 initDetail();
 initMeters();
-initTheme();
+initMenu();
+initAbout();
 
 try {
   const s = await request("getState");

@@ -2,7 +2,6 @@ import { request } from "./bridge.js";
 import { h, $, baseName, latencyMs } from "./dom.js";
 import { store, on, select, setPlugins, setEngine, clearError, showError } from "./store.js";
 import { run } from "./actions.js";
-import { openAudio } from "./audio.js";
 
 let lastShownEngineError = null;
 let confirming = null; // 未保存の変更を捨てる確認を出している操作（"new" / "open"）
@@ -123,14 +122,18 @@ function renderActions() {
     ));
     return;
   }
-  box.append(
-    actionButton("新規", () => guardUnsaved("new", doNew)),
-    actionButton("開く", () => guardUnsaved("open", doOpen)),
-    actionButton("保存", () => doSave(false)),
-    actionButton("名前を付けて保存", () => doSave(true)),
-    actionButton("オーディオ設定", () => openAudio()),
-  );
+  // ほかの操作はメインメニュー（menu.js）。よく使う保存だけここに置く
+  box.append(actionButton("保存", () => doSave(false)));
 }
+
+// メインメニューとショートカットから呼ぶ操作
+export const fileCommands = {
+  isBusy: () => busy,
+  newProject: () => guardUnsaved("new", doNew),
+  openProject: () => guardUnsaved("open", doOpen),
+  save: () => doSave(false),
+  saveAs: () => doSave(true),
+};
 
 async function guarded(fn) {
   busy = true;

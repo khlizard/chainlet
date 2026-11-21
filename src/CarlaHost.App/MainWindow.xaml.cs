@@ -145,6 +145,8 @@ public partial class MainWindow : Window
             core.Settings.AreDevToolsEnabled = true;
 #else
             core.Settings.AreDevToolsEnabled = false;
+            // Ctrl+N / Ctrl+O / Ctrl+S などをブラウザに取られず、画面のショートカットに届くようにする（F5 の再読み込みなども止まる）
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
             ApplyTheme();
             _bridge?.Attach(core);
