@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- インストーラーとウィンドウに出る版数。上げてから scripts/pack.ps1 を実行する -->
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Authors>とかげ (khlizard)</Authors>
     <Copyright>Copyright (C) 2026 とかげ (khlizard)</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -32,7 +32,7 @@
     <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- ライセンス文書。インストーラーに入り、設定画面の「このアプリについて」から開く -->
+  <!-- ライセンス文書。インストーラーに入り、メニューの「このアプリについて」から開く -->
   <ItemGroup>
     <Content Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />

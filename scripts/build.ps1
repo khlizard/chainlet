@@ -52,6 +52,8 @@ Write-Host "==> Configure engine ($generator)" -ForegroundColor Cyan
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
     "-DVCPKG_MANIFEST_DIR=$(Join-Path $Root 'engine')" `
     -DVCPKG_TARGET_TRIPLET=x64-windows `
+    "-DVCPKG_OVERLAY_TRIPLETS=$(Join-Path $Root 'engine\triplets')" `
+    "-DCMAKE_PROJECT_INCLUDE=$(Join-Path $Root 'engine\chainlet-build.cmake')" `
     -DCARLA_USE_OSC=ON
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure に失敗' }
 

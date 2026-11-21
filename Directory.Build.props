@@ -10,6 +10,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- DLL に埋め込まれる pdb やソースのパスから、ビルドした PC のフォルダ（ユーザー名を含む）を消す -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <!-- エンジン DLL の置き場所（scripts/build.ps1 が作る） -->
     <CarlaEngineBinDir>$(MSBuildThisFileDirectory)build\engine-bin\Release\</CarlaEngineBinDir>
   </PropertyGroup>

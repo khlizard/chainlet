@@ -13,9 +13,16 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - Windows 11 (x64) で動く。管理者権限は不要。`%LOCALAPPDATA%\ChainletApp` に入り、デスクトップとスタートメニューに「Chainlet」のショートカットができる。
 - コード署名をしていないので、初回の実行時に Windows の警告（「Windows によって PC が保護されました」）が出る。「詳細情報」から「実行」を選ぶ。
+- Windows の「スマート アプリ コントロール」がオンの PC では、署名の無いアプリとして実行を止められることがある。
 - VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入る。
 - アンインストールは Windows の「インストールされているアプリ」から行う。設定（下の「設定」のフォルダ）は残る。
 - インストールせずに使う場合は `ChainletApp-win-Portable.zip` を展開して `Chainlet.exe` を実行する。
+
+既知の制限：
+
+- 画面は日本語だけ。
+- 使えるのは 64bit（x64）の VST3 / CLAP / VST2 プラグインだけ。32bit のプラグインは読み込めない。
+- 自動更新は無い。新しい版は Releases から入れる。
 
 以下の「必要なもの」「ビルド」「インストーラー」は、ソースからビルドする人向け。
 
@@ -48,6 +55,8 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - `build/releases/ChainletApp-win-Setup.exe` ができる。実行すると `%LOCALAPPDATA%\ChainletApp` に入り、デスクトップとスタートメニューに「Chainlet」のショートカットができる。管理者権限は不要。
 - .NET ランタイムは同梱する。VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入れる。
+- 同じフォルダに `ChainletApp-<版数>-third-party-sources.zip`（ビルド時に取得する pthreads4w と liblo のソース）もできる。Releases にインストーラーと一緒に添付する。
+- 配布するファイルに、ビルドした PC のフォルダのパス（ユーザー名を含む）が入っていると、梱包の前に止まる。ビルドでは `engine/chainlet-build.cmake`、`engine/triplets/`、`Directory.Build.props` の `PathMap` でパスを消している。
 - 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。同じ版数のものが `build/releases/` に既にあると作成に失敗するので、作り直すときは版数を上げる。
 - Chainlet が起動していると失敗する（ビルド先のファイルを使用中のため）。閉じてから実行する。
 - コード署名はしていない（初回の実行時に Windows の警告が出る）。
@@ -189,5 +198,5 @@ GPL-3.0-or-later（GNU General Public License バージョン 3、またはそ�
 
 - `engine/carla/` は [Carla](https://github.com/falkTX/Carla)（Copyright (C) Filipe Coelho、GPL-2.0-or-later）を改変したもの。ここでは GPL バージョン 3 の条件で使う。
 - 同梱しているソフトウェアと、それぞれのライセンス・著作権表示は [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) にまとめた。インストーラーにも同じ文書が入る。
-- 配布しているインストーラーに対応するソースは、このリポジトリの同じ版数のタグ（例：`v0.3.0`）。
+- 配布しているインストーラーに対応するソースは、このリポジトリの同じ版数のタグ（例：`v0.4.1`）と、同じ版の Releases に添付した `ChainletApp-<版数>-third-party-sources.zip`。
 - ASIO は Steinberg Media Technologies GmbH の商標およびソフトウェア。VST は Steinberg Media Technologies GmbH の商標。
