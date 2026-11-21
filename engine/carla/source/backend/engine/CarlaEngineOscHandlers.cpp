@@ -24,6 +24,7 @@
 #include "CarlaMIDI.h"
 
 #include <cctype>
+#include <cmath>
 #include <string>
 
 CARLA_BACKEND_START_NAMESPACE
@@ -53,6 +54,42 @@ static bool oscNumbers(const char* const func, const int argc, const lo_arg* con
             carla_stderr("CarlaEngineOsc::%s() - unsupported argument type '%c'", func, types[i]);
             return false;
         }
+
+        // NaN and infinity pass every range clamp and would end up in the audio path
+        if (! std::isfinite(values[i]))
+        {
+            carla_stderr("CarlaEngineOsc::%s() - argument %i is not a finite number", func, i);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Parse the "<index>" at the end of "set_parameter_value/<index>" and "toggle_parameter/<index>".
+static bool oscIndexSuffix(const char* const indexStr, uint32_t& index) noexcept
+{
+    index = 0;
+    std::size_t digits = 0;
+    for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
+        index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
+
+    return digits != 0 && digits <= 6 && indexStr[digits] == '\0';
+}
+
+// Whether OSC may change this parameter: it must exist and must not be an output (read-only) parameter.
+static bool oscWritableParameter(const CarlaPluginPtr& plugin, const uint32_t index, const char* const path) noexcept
+{
+    if (index >= plugin->getParameterCount())
+    {
+        carla_stderr("CarlaEngineOsc - parameter index out of range in '%s'", path);
+        return false;
+    }
+
+    if (plugin->isParameterOutput(index))
+    {
+        carla_stderr("CarlaEngineOsc - parameter is read-only in '%s'", path);
+        return false;
     }
 
     return true;
@@ -170,6 +207,14 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         ++bytesAfterName;
     }
 
+    // Chainlet: the name must be followed by a slash ("/Carla" alone, or "/CarlaX...", is not for us).
+    // Without this the code below reads past the end of a path that is just the name.
+    if (path[bytesAfterName] != '/')
+    {
+        carla_stderr("CarlaEngineOsc::handleMessage() - message '%s' is invalid", path);
+        return 1;
+    }
+
     // Rack input/output, "/carla/input/method" and "/carla/output/method"
     {
         const char* const rest = path + bytesAfterName + 1;
@@ -272,12 +317,8 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
     if (std::strncmp(method, "set_parameter_value/", 20) == 0)
     {
         const char* const indexStr = method + 20;
-        uint32_t index = 0;
-        std::size_t digits = 0;
-        for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
-            index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
-
-        if (digits == 0 || digits > 6 || indexStr[digits] != '\0')
+        uint32_t index;
+        if (! oscIndexSuffix(indexStr, index))
         {
             carla_stderr("CarlaEngineOsc::handleMessage() - invalid message '%s'", path);
             return 1;
@@ -287,11 +328,8 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         if (! oscNumbers("handleMessage", argc, argv, types, 1, &value))
             return 1;
 
-        if (index >= plugin->getParameterCount())
-        {
-            carla_stderr("CarlaEngineOsc::handleMessage() - parameter index out of range in '%s'", path);
+        if (! oscWritableParameter(plugin, index, path))
             return 0;
-        }
 
         plugin->setParameterValue(index, value, true, false, true);
         return 0;
@@ -301,12 +339,8 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
     if (std::strncmp(method, "toggle_parameter/", 17) == 0)
     {
         const char* const indexStr = method + 17;
-        uint32_t index = 0;
-        std::size_t digits = 0;
-        for (; std::isdigit(static_cast<unsigned char>(indexStr[digits])); ++digits)
-            index = index * 10 + static_cast<uint32_t>(indexStr[digits] - '0');
-
-        if (digits == 0 || digits > 6 || indexStr[digits] != '\0')
+        uint32_t index;
+        if (! oscIndexSuffix(indexStr, index))
         {
             carla_stderr("CarlaEngineOsc::handleMessage() - invalid message '%s'", path);
             return 1;
@@ -316,11 +350,8 @@ int CarlaEngineOsc::handleMessage(const bool isTCP, const char* const path,
         if (! oscToggleRequested("handleMessage", argc, argv, types, doToggle))
             return 1;
 
-        if (index >= plugin->getParameterCount())
-        {
-            carla_stderr("CarlaEngineOsc::handleMessage() - parameter index out of range in '%s'", path);
+        if (! oscWritableParameter(plugin, index, path))
             return 0;
-        }
 
         if (doToggle)
         {
@@ -813,7 +844,7 @@ int CarlaEngineOsc::handleMsgRackActive(const bool isInput, const char* const me
         return 0;
     }
 
-    carla_stderr("CarlaEngineOsc::handleMessage() - invalid rack message '%s'", method);
+    carla_stderr("CarlaEngineOsc::handleMsgRackActive() - invalid rack message '%s'", method);
     return 1;
 }
 
@@ -879,12 +910,24 @@ int CarlaEngineOsc::handleMsgSetParameterValue(CARLA_ENGINE_OSC_HANDLE_ARGS)
     if (! oscNumbers(__FUNCTION__, argc, argv, types, 2, values))
         return 1;
 
-    const int32_t index = static_cast<int32_t>(values[0]);
-    const float   value = values[1];
+    // Chainlet: the index may arrive as a float, accept it only when it is a whole number in range
+    // (converting an out-of-range float to an integer is undefined)
+    const float findex = values[0];
+    const float value  = values[1];
 
-    CARLA_SAFE_ASSERT_RETURN(index >= 0, 0);
+    if (findex < 0.0f || findex != std::floor(findex) || findex >= static_cast<float>(plugin->getParameterCount()))
+    {
+        carla_stderr("CarlaEngineOsc::handleMsgSetParameterValue() - invalid parameter index %f",
+                     static_cast<double>(findex));
+        return 0;
+    }
 
-    plugin->setParameterValue(static_cast<uint32_t>(index), value, true, false, true);
+    const uint32_t index = static_cast<uint32_t>(findex);
+
+    if (! oscWritableParameter(plugin, index, "set_parameter_value"))
+        return 0;
+
+    plugin->setParameterValue(index, value, true, false, true);
     return 0;
 }
 

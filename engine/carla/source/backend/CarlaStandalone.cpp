@@ -18,6 +18,13 @@
 
 #include "water/files/File.h"
 
+#include <cstdio>
+#include <vector>
+
+// Chainlet: kept here because the engine object is deleted on close and created again on init
+static bool gRackInputActive = true;
+static bool gRackOutputActive = true;
+
 #define CARLA_SAFE_ASSERT_WITH_LAST_ERROR_RETURN(cond, msg, ret) \
     if (! (cond)) {                                              \
         carla_stderr2("%s: " msg, __FUNCTION__);                 \
@@ -421,6 +428,11 @@ bool carla_engine_init(CarlaHostHandle handle, const char* driverName, const cha
 
     carla_engine_init_common(shandle, engine);
 
+    // Chainlet: the engine object is new on every start, carry the rack on-off state over
+    // before audio starts so that a muted output stays muted
+    engine->setRackActive(true, gRackInputActive);
+    engine->setRackActive(false, gRackOutputActive);
+
     if (engine->init(clientName))
     {
 #ifdef CARLA_CAN_USE_LOG_THREAD
@@ -496,6 +508,10 @@ bool carla_engine_close(CarlaHostHandle handle)
     CarlaHostStandalone& shandle((CarlaHostStandalone&)*handle);
 
     CarlaEngine* const engine = shandle.engine;
+
+    // Chainlet: remember the rack on-off state for the next start (OSC changes it inside the engine)
+    gRackInputActive = engine->getRackActive(true);
+    gRackOutputActive = engine->getRackActive(false);
 
     engine->setAboutToClose();
     engine->removeAllPlugins();
@@ -2303,7 +2319,7 @@ void* carla_embed_custom_ui(CarlaHostHandle handle, uint pluginId, void* ptr)
 
 const char* carla_get_external_audio_port_name(CarlaHostHandle handle, bool isInput, uint portId)
 {
-    if (handle->engine == nullptr || ! handle->engine->isRunning())
+    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
         return gNullCharPtr;
 
     const char* const name = handle->engine->getExternalAudioPortName(isInput, portId);
@@ -2325,18 +2341,27 @@ bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginId, float* out)
 
 bool carla_set_rack_active(CarlaHostHandle handle, bool isInput, bool active)
 {
-    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+    if (handle == nullptr)
         return false;
 
-    return handle->engine->setRackActive(isInput, active);
+    (isInput ? gRackInputActive : gRackOutputActive) = active;
+
+    if (handle->engine != nullptr)
+        handle->engine->setRackActive(isInput, active);
+
+    return true;
 }
 
 bool carla_get_rack_active(CarlaHostHandle handle, bool isInput)
 {
-    if (handle == nullptr || handle->engine == nullptr || ! handle->engine->isRunning())
+    if (handle == nullptr)
         return false;
 
-    return handle->engine->getRackActive(isInput);
+    // the running engine has the current state (OSC changes it there)
+    if (handle->engine != nullptr)
+        return handle->engine->getRackActive(isInput);
+
+    return isInput ? gRackInputActive : gRackOutputActive;
 }
 
 bool carla_is_handling_osc(CarlaHostHandle handle)
@@ -2361,9 +2386,21 @@ bool carla_set_log_file(const char* utf8Path)
     if (MultiByteToWideChar(CP_UTF8, 0, utf8Path, -1, wpath.data(), len) <= 0)
         return false;
 
+    // Chainlet: freopen() closes the stream before it opens the file, so a path that cannot be
+    // opened would leave stdout and stderr closed for good. Make sure the file opens first.
+    std::FILE* const test = _wfopen(wpath.data(), L"a");
+    if (test == nullptr)
+        return false;
+    std::fclose(test);
+
     const bool okErr = _wfreopen(wpath.data(), L"a", stderr) != nullptr;
     const bool okOut = _wfreopen(wpath.data(), L"a", stdout) != nullptr;
    #else
+    std::FILE* const test = std::fopen(utf8Path, "a");
+    if (test == nullptr)
+        return false;
+    std::fclose(test);
+
     const bool okErr = std::freopen(utf8Path, "a", stderr) != nullptr;
     const bool okOut = std::freopen(utf8Path, "a", stdout) != nullptr;
    #endif

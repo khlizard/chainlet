@@ -368,12 +368,11 @@ public class EngineTests
     }
 
     [Fact]
-    public void RackActive_SetAndGet_AreIndependentAndResetOnRestart()
+    public void RackActive_SetAndGet_AreIndependentAndKeptAcrossRestart()
     {
         using var engine = new CarlaEngine();
-        Assert.False(engine.GetRackActive(true));
-        Assert.False(engine.GetRackActive(false));
-        Assert.False(engine.SetRackActive(true, false));
+        Assert.True(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(false));
 
         Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
         Assert.True(engine.GetRackActive(true));
@@ -388,14 +387,53 @@ public class EngineTests
         Assert.True(engine.GetRackActive(true));
         Assert.False(engine.GetRackActive(false));
 
-        Assert.True(engine.SetRackActive(true, false));
+        // 止めても、起動し直しても、状態は残る（出力を切ったまま再起動しても音が漏れない）
         Assert.True(engine.Stop(), engine.LastError);
-        Assert.False(engine.GetRackActive(true));
+        Assert.True(engine.GetRackActive(true));
         Assert.False(engine.GetRackActive(false));
 
+        // 停止中の変更も、次の起動に効く
+        Assert.True(engine.SetRackActive(true, false));
+
         Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
-        Assert.True(engine.GetRackActive(true));
-        Assert.True(engine.GetRackActive(false));
+        Assert.False(engine.GetRackActive(true));
+        Assert.False(engine.GetRackActive(false));
+        Assert.True(engine.Stop(), engine.LastError);
+
+        // 新しいインスタンスは両方 ON から始まる
+        using var fresh = new CarlaEngine();
+        Assert.True(fresh.GetRackActive(true));
+        Assert.True(fresh.GetRackActive(false));
+    }
+
+    // NaN や無限大は範囲の丸めをすり抜けて音声処理に入るので、OSC では受け付けない
+    [Fact]
+    public void Osc_NonFiniteValue_IsIgnored()
+    {
+        const int paramVolume = -4;
+        using var engine = StartDummy(new EngineStartOptions { OscEnabled = true, OscUdpPort = 0, OscTcpPort = 0 });
+        Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+        string addr = $"/{ClientName}/0/set_volume";
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'f', 0.5f),
+            () => Math.Abs(engine.GetInternalParameterValue(0, paramVolume) - 0.5f) < 0.001f));
+
+        // 同じ送信元からの UDP は順に処理されるので、後続の 0.25 が反映された時点で NaN / ∞ も処理済み
+        int port = new Uri(engine.OscUrlUdp!).Port;
+        using (var udp = new UdpClient())
+        {
+            foreach (float bad in new[] { float.NaN, float.PositiveInfinity })
+            {
+                byte[] packet = OscPacket.EncodeSingle(addr, 'f', bad);
+                udp.Send(packet, packet.Length, new IPEndPoint(IPAddress.Loopback, port));
+                var until = DateTime.UtcNow.AddMilliseconds(200);
+                while (DateTime.UtcNow < until) { engine.Idle(); Thread.Sleep(10); }
+                Assert.Equal(0.5f, engine.GetInternalParameterValue(0, paramVolume), 0.001f);
+            }
+        }
+
+        Assert.True(SendOscAndWait(engine, OscPacket.EncodeSingle(addr, 'f', 0.25f),
+            () => Math.Abs(engine.GetInternalParameterValue(0, paramVolume) - 0.25f) < 0.001f));
     }
 
     [Fact]
@@ -536,6 +574,8 @@ public class EngineTests
         try
         {
             Assert.False(CarlaEngine.SetLogFile(""));
+            // 開けないパスでは失敗し、出力先は変わらない（その後の切り替えも効く）
+            Assert.False(CarlaEngine.SetLogFile(Path.Combine(Path.GetTempPath(), $"no-such-dir-{Guid.NewGuid():N}", "x.log")));
             Assert.True(CarlaEngine.SetLogFile(path));
             using var engine = StartDummy();
             Assert.True(engine.Stop(), engine.LastError);

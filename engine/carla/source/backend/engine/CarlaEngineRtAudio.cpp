@@ -255,7 +255,7 @@ public:
 
                     RtAudio::DeviceInfo devInfo(fAudio.getDeviceInfo(i));
 
-                    if (devInfo.probed && devInfo.outputChannels > 0 && devInfo.name == pData->options.audioDevice)
+                    if (devInfo.probed && devInfo.outputChannels > 0)
                     {
                         deviceSet   = true;
                         fDeviceName = devInfo.name.c_str();
@@ -270,11 +270,14 @@ public:
                 }
             }
 
-            // Chainlet: with ASIO, do not fall back to some other driver when the selected one cannot be used
-            if (! deviceSet && fAudio.getCurrentApi() == RtAudio::WINDOWS_ASIO
-                && pData->options.audioDevice != nullptr && pData->options.audioDevice[0] != '\0')
+            // Chainlet: with ASIO, do not fall back to some other driver when the selected one cannot be used,
+            // or when none is selected (the fallback is simply the first driver in the registry)
+            if (! deviceSet && fAudio.getCurrentApi() == RtAudio::WINDOWS_ASIO)
             {
-                setLastError("The selected ASIO device is not available");
+                if (pData->options.audioDevice != nullptr && pData->options.audioDevice[0] != '\0')
+                    setLastError("The selected ASIO device is not available");
+                else
+                    setLastError("No ASIO device selected");
                 return false;
             }
 
@@ -1347,6 +1350,11 @@ const EngineDriverDeviceInfo* getRtAudioDeviceInfo(const uint index, const char*
 
             rtAudioDevInfo = rtAudio.getDeviceInfo(rtAudio.getDefaultOutputDevice());
         }
+
+        // Chainlet: an ASIO driver that could not be probed (device absent, or a stream is open)
+        // has no usable info, do not make it look usable with the dummy sample rates
+        if (api == RtAudio::WINDOWS_ASIO && ! rtAudioDevInfo.probed)
+            return nullptr;
 
     } CARLA_SAFE_EXCEPTION_RETURN("RtAudio device discovery", nullptr);
 

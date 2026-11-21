@@ -273,9 +273,7 @@ public sealed class EngineService : IDisposable
             AppLog.Info($"エンジン起動: {driver} / {(string.IsNullOrEmpty(Settings.Device) ? "既定デバイス" : Settings.Device)} / {_engine.SampleRate} Hz / {_engine.BufferSize} samples");
             RestorePendingProject();
             ApplyRouting();
-            // 入力・出力の ON/OFF はエンジンを起動し直すと ON に戻るので、今の状態を入れ直す
-            _engine.SetRackActive(true, _inputActive);
-            _engine.SetRackActive(false, _outputActive);
+            // 入力・出力の ON/OFF はエンジン側が覚えていて、音が出る前から効く（ここで入れ直さなくてよい）
             _quietUntil = Environment.TickCount64 + 2000;
             _lastRuntime = (-1, 0);
         }

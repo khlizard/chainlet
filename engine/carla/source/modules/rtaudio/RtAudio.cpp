@@ -2606,6 +2606,12 @@ static ASIODriverInfo driverInfo;
 static CallbackInfo *asioCallbackInfo;
 static bool asioXRun;
 
+// Chainlet: the instance that holds the loaded driver for its stream (0 when no stream is open).
+// The ASIO driver state above is shared by the whole process, so while a stream is open no other
+// instance may unload the driver or load another one. Only touched from the thread that opens
+// and closes streams and queries devices.
+static RtApiAsio *asioStreamOwner = 0;
+
 struct AsioHandle {
   int drainCounter;       // Tracks callback counts when draining
   bool internalDrain;     // Indicates if stop is initiated from callback or not.
@@ -2634,7 +2640,8 @@ RtApiAsio :: RtApiAsio()
   }
   coInitialized_ = true;
 
-  drivers.removeCurrentDriver();
+  // Chainlet: a temporary instance (device listing) must not unload the driver of an open stream
+  if ( asioStreamOwner == 0 ) drivers.removeCurrentDriver();
   driverInfo.asioVersion = 2;
 
   // See note in DirectSound implementation about GetDesktopWindow().
@@ -2643,7 +2650,7 @@ RtApiAsio :: RtApiAsio()
 
 RtApiAsio :: ~RtApiAsio()
 {
-  if ( stream_.state != STREAM_CLOSED ) closeStream();
+  if ( stream_.state != STREAM_CLOSED || asioStreamOwner == this ) closeStream();
   if ( coInitialized_ ) CoUninitialize();
 }
 
@@ -2661,7 +2668,8 @@ std::string RtApiAsio :: getDeviceName( unsigned int device )
 
   char driverName[32];
   if ( drivers.asioGetDriverName( (int) device, driverName, 32 ) != ASE_OK ) return std::string();
-  return std::string( driverName );
+  // the registry gives the name in the system code page, everything else here is UTF-8
+  return convertCharPointerToStdString( driverName );
 }
 
 RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
@@ -2693,6 +2701,12 @@ RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
     return devices_[ device ];
   }
 
+  // Chainlet: another instance has a stream open. Probing would replace its driver, so give the name only.
+  if ( asioStreamOwner != 0 ) {
+    info.name = getDeviceName( device );
+    return info;
+  }
+
   char driverName[32];
   ASIOError result = drivers.asioGetDriverName( (int) device, driverName, 32 );
   if ( result != ASE_OK ) {
@@ -2702,7 +2716,7 @@ RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
     return info;
   }
 
-  info.name = driverName;
+  info.name = convertCharPointerToStdString( driverName ); // Chainlet: UTF-8, same as getDeviceName()
 
   if ( !drivers.loadDriver( driverName ) ) {
     errorStream_ << "RtApiAsio::getDeviceInfo: unable to load driver (" << driverName << ").";
@@ -2713,6 +2727,7 @@ RtAudio::DeviceInfo RtApiAsio :: getDeviceInfo( unsigned int device )
 
   result = ASIOInit( &driverInfo );
   if ( result != ASE_OK ) {
+    drivers.removeCurrentDriver(); // Chainlet: do not keep a driver that failed to initialize
     errorStream_ << "RtApiAsio::getDeviceInfo: error (" << getAsioErrorString( result ) << ") initializing driver (" << driverName << ").";
     errorText_ = errorStream_.str();
     error( RtAudioError::WARNING );
@@ -2812,22 +2827,18 @@ static void bufferSwitch( long index, ASIOBool /*processNow*/ )
   object->callbackEvent( index );
 }
 
-// Chainlet: probe only the device being opened. Other drivers keep just their name
-// (loading an ASIO driver whose device is absent can crash or hang the process).
-void RtApiAsio :: saveDeviceInfo( unsigned int openDevice )
+// Chainlet: keep only the names. Probing loads each driver, and loading an ASIO driver whose
+// device is absent can crash or hang the process. The device being opened is not probed here
+// either: probeDeviceOpen() loads it right after this, once.
+void RtApiAsio :: saveDeviceInfo( void )
 {
   devices_.clear();
 
   unsigned int nDevices = getDeviceCount();
   devices_.resize( nDevices );
   for ( unsigned int i=0; i<nDevices; i++ ) {
-    if ( i == openDevice ) {
-      devices_[i] = getDeviceInfo( i );
-    }
-    else {
-      devices_[i].probed = false;
-      devices_[i].name = getDeviceName( i );
-    }
+    devices_[i].probed = false;
+    devices_[i].name = getDeviceName( i );
   }
 }
 
@@ -2859,7 +2870,13 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigne
     // because ASIO does not allow multiple devices to run at the same
     // time.  Thus, we'll probe the system before opening a stream and
     // save the results for use by getDeviceInfo().
-    this->saveDeviceInfo( device );
+    // Chainlet: loading a driver here would unload the one another instance is running
+    if ( asioStreamOwner != 0 ) {
+      errorText_ = "RtApiAsio::probeDeviceOpen: another ASIO stream is already open in this process.";
+      return FAILURE;
+    }
+
+    this->saveDeviceInfo();
 
     if ( !drivers.loadDriver( driverName ) ) {
       errorStream_ << "RtApiAsio::probeDeviceOpen: unable to load driver (" << driverName << ").";
@@ -2869,10 +2886,13 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigne
 
     result = ASIOInit( &driverInfo );
     if ( result != ASE_OK ) {
+      drivers.removeCurrentDriver(); // Chainlet: do not keep a driver that failed to initialize
       errorStream_ << "RtApiAsio::probeDeviceOpen: error (" << getAsioErrorString( result ) << ") initializing driver (" << driverName << ").";
       errorText_ = errorStream_.str();
       return FAILURE;
     }
+
+    asioStreamOwner = this; // Chainlet: released in closeStream() or in the error cleanup below
   }
 
   // keep them before any "goto error", they are used for error cleanup + goto device boundary checks
@@ -3191,6 +3211,7 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigne
       ASIODisposeBuffers();
 
     drivers.removeCurrentDriver();
+    if ( asioStreamOwner == this ) asioStreamOwner = 0;
 
     if ( handle ) {
       CloseHandle( handle->condition );
@@ -3218,7 +3239,9 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int device, StreamMode mode, unsigne
 
 void RtApiAsio :: closeStream()
 {
-  if ( stream_.state == STREAM_CLOSED ) {
+  // Chainlet: when the input half of a duplex open fails, RtApi::openStream() calls this while the
+  // state is still closed. The output half has loaded the driver by then, so clean up in that case too.
+  if ( stream_.state == STREAM_CLOSED && asioStreamOwner != this ) {
     errorText_ = "RtApiAsio::closeStream(): no open stream to close!";
     error( RtAudioError::WARNING );
     return;
@@ -3230,6 +3253,7 @@ void RtApiAsio :: closeStream()
   }
   ASIODisposeBuffers();
   drivers.removeCurrentDriver();
+  if ( asioStreamOwner == this ) asioStreamOwner = 0;
 
   AsioHandle *handle = (AsioHandle *) stream_.apiHandle;
   if ( handle ) {

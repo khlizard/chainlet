@@ -506,8 +506,10 @@ bool CarlaEngine::ProtectedData::init(const char* const clientName)
 #ifndef BUILD_BRIDGE_ALTERNATIVE_ARCH
     plugins = new EnginePluginData[maxPluginNumber];
     carla_zeroFloats(rackPeaksHold, 4);
-    rackInputActive = rackOutputActive = true;
-    rackInGain = rackOutGain = 1.0f;
+    // Chainlet: the rack input/output on-off state is kept across engine restarts,
+    // so that a muted output does not open up while the engine is started again
+    rackInGain = rackInputActive ? 1.0f : 0.0f;
+    rackOutGain = rackOutputActive ? 1.0f : 0.0f;
     xruns = 0;
     dspLoad = 0.0f;
 #endif
@@ -536,8 +538,10 @@ void CarlaEngine::ProtectedData::close()
 #endif
 
     carla_zeroFloats(rackPeaksHold, 4);
-    rackInputActive = rackOutputActive = true;
-    rackInGain = rackOutGain = 1.0f;
+    // Chainlet: the rack input/output on-off state is kept across engine restarts,
+    // so that a muted output does not open up while the engine is started again
+    rackInGain = rackInputActive ? 1.0f : 0.0f;
+    rackOutGain = rackOutputActive ? 1.0f : 0.0f;
 
     aboutToClose    = false;
     curPluginCount  = 0;

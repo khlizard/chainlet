@@ -1607,8 +1607,7 @@ bool CarlaEngine::readPeaksHold(const uint pluginId, float out[4]) noexcept
     {
         for (int i = 0; i < 4; ++i)
         {
-            out[i] = pData->rackPeaksHold[i];
-            pData->rackPeaksHold[i] = 0.0f;
+            out[i] = carla_peakHoldTake(pData->rackPeaksHold[i]);
         }
         return true;
     }
@@ -1621,10 +1620,7 @@ bool CarlaEngine::readPeaksHold(const uint pluginId, float out[4]) noexcept
     {
         float* const hold = pData->plugins[pluginId].peaksHold;
         for (int i = 0; i < 4; ++i)
-        {
-            out[i] = hold[i];
-            hold[i] = 0.0f;
-        }
+            out[i] = carla_peakHoldTake(hold[i]);
         return true;
     }
 

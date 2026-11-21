@@ -34,7 +34,7 @@ CarlaEngineOsc::CarlaEngineOsc(CarlaEngine* const engine) noexcept
       fServerPathUDP(),
       fServerTCP(nullptr),
       fServerUDP(nullptr),
-      fHandling(false)
+      fHandlingThread(std::thread::id())
 {
     CARLA_SAFE_ASSERT(engine != nullptr);
     carla_debug("CarlaEngineOsc::CarlaEngineOsc(%p)", engine);
@@ -154,11 +154,16 @@ void CarlaEngineOsc::init(const char* const name, int tcpPort, int udpPort) noex
 
 void CarlaEngineOsc::idle() const noexcept
 {
-    fHandling = true;
+    // Chainlet: a sender that never stops must not keep this (main) thread in here forever,
+    // the rest is handled on the next idle
+    static const int kMaxMessagesPerIdle = 256;
+
+    // restored afterwards, so that a nested call does not clear the outer one
+    const std::thread::id previous = fHandlingThread.exchange(std::this_thread::get_id());
 
     if (fServerTCP != nullptr)
     {
-        for (;;)
+        for (int i = 0; i < kMaxMessagesPerIdle; ++i)
         {
             try {
                 if (lo_server_recv_noblock(fServerTCP, 0) == 0)
@@ -169,7 +174,7 @@ void CarlaEngineOsc::idle() const noexcept
 
     if (fServerUDP != nullptr)
     {
-        for (;;)
+        for (int i = 0; i < kMaxMessagesPerIdle; ++i)
         {
             try {
                 if (lo_server_recv_noblock(fServerUDP, 0) == 0)
@@ -178,7 +183,7 @@ void CarlaEngineOsc::idle() const noexcept
         }
     }
 
-    fHandling = false;
+    fHandlingThread = previous;
 }
 
 void CarlaEngineOsc::close() noexcept

@@ -1632,10 +1632,20 @@ public:
         if (fUI.isVisible == yesNo)
             return;
 
-        CARLA_SAFE_ASSERT_RETURN(fV3.view != nullptr,);
-
         if (yesNo)
         {
+            // Chainlet: the view is released when the window is torn down, create a new one
+            if (! ensureView())
+            {
+                carla_stderr2("Plugin failed to create its UI");
+                return pData->engine->callback(true, true,
+                                               ENGINE_CALLBACK_UI_STATE_CHANGED,
+                                               pData->id,
+                                               -1,
+                                               0, 0, 0.0f,
+                                               "Plugin refused to open its own UI");
+            }
+
             // re-opened before the hidden window was torn down, keep using it
             fUI.pendingDestroy = false;
 
@@ -1760,7 +1770,7 @@ public:
             {
                 fUI.window->hide();
 
-                // A hidden but still attached view keeps rendering (plugins using GPU drawing keep
+                // Chainlet: a hidden but still attached view keeps rendering (plugins using GPU drawing keep
                 // the GPU busy), so detach it. This can be called from inside the window's own
                 // idle/close handling, so the teardown is deferred to uiIdle().
                 if (! fUI.isEmbed)
@@ -1771,16 +1781,37 @@ public:
             {
                 fUI.isAttached = false;
                 fUI.isEmbed = false;
-                v3_cpp_obj(fV3.view)->set_frame(fV3.view, nullptr);
-                v3_cpp_obj(fV3.view)->removed(fV3.view);
+
+                if (fV3.view != nullptr)
+                {
+                    v3_cpp_obj(fV3.view)->set_frame(fV3.view, nullptr);
+                    v3_cpp_obj(fV3.view)->removed(fV3.view);
+                }
             }
         }
 
         runIdleCallbacksAsNeeded(true);
     }
 
-    // Detach the view from a hidden (non-embed) window and delete the window.
-    // The next showCustomUI(true) creates a new window and attaches the view again.
+    // Chainlet: make sure there is a view to attach. It is created with the plugin and
+    // created again after destroyHiddenUI() released it.
+    bool ensureView()
+    {
+        if (fV3.view != nullptr)
+            return true;
+
+        CARLA_SAFE_ASSERT_RETURN(fV3.controller != nullptr, false);
+
+        try {
+            fV3.view = v3_cpp_obj(fV3.controller)->create_view(fV3.controller, "editor");
+        } CARLA_SAFE_EXCEPTION_RETURN("create_view", false);
+
+        return fV3.view != nullptr;
+    }
+
+    // Chainlet: detach the view from a hidden (non-embed) window, release it and delete the window.
+    // The next showCustomUI(true) creates a new view and a new window. Attaching the same view
+    // again after removed() is not something plugins expect (other hosts create a new view).
     void destroyHiddenUI()
     {
         if (! fUI.pendingDestroy)
@@ -1799,6 +1830,9 @@ public:
                 v3_cpp_obj(fV3.view)->set_frame(fV3.view, nullptr);
                 v3_cpp_obj(fV3.view)->removed(fV3.view);
             } CARLA_SAFE_EXCEPTION("destroyHiddenUI");
+
+            v3_cpp_obj_unref(fV3.view);
+            fV3.view = nullptr;
         }
 
         delete fUI.window;
@@ -1808,7 +1842,7 @@ public:
     void* embedCustomUI(void* const ptr) override
     {
         CARLA_SAFE_ASSERT_RETURN(fUI.window == nullptr, nullptr);
-        CARLA_SAFE_ASSERT_RETURN(fV3.view != nullptr, nullptr);
+        CARLA_SAFE_ASSERT_RETURN(ensureView(), nullptr);
 
         v3_cpp_obj(fV3.view)->set_frame(fV3.view, (v3_plugin_frame**)&fPluginFramePtr);
 
@@ -2354,13 +2388,20 @@ public:
             pData->hints |= PLUGIN_IS_SYNTH;
 
        #ifdef V3_VIEW_PLATFORM_TYPE_NATIVE
-        if (fV3.view != nullptr &&
-            v3_cpp_obj(fV3.view)->is_platform_type_supported(fV3.view, V3_VIEW_PLATFORM_TYPE_NATIVE) == V3_TRUE)
+        // Chainlet: the view is released while the UI is closed, so remember what it supports
+        if (fV3.view != nullptr)
+        {
+            fUI.hasEditor =
+                v3_cpp_obj(fV3.view)->is_platform_type_supported(fV3.view, V3_VIEW_PLATFORM_TYPE_NATIVE) == V3_TRUE;
+            fUI.isEditorResizable = fUI.hasEditor && v3_cpp_obj(fV3.view)->can_resize(fV3.view) == V3_TRUE;
+        }
+
+        if (fUI.hasEditor)
         {
             pData->hints |= PLUGIN_HAS_CUSTOM_UI;
             pData->hints |= PLUGIN_HAS_CUSTOM_EMBED_UI;
             pData->hints |= PLUGIN_NEEDS_UI_MAIN_THREAD;
-            if (v3_cpp_obj(fV3.view)->can_resize(fV3.view) == V3_TRUE)
+            if (fUI.isEditorResizable)
                 pData->hints |= PLUGIN_HAS_CUSTOM_RESIZABLE_UI;
         }
        #endif
@@ -3589,7 +3630,7 @@ public:
         // ensure entry and exit points are available
 
        #ifdef CARLA_OS_WIN
-        // InitDll / ExitDll are optional on Windows (VST3 SDK); e.g. iZotope plugins only export GetPluginFactory.
+        // Chainlet: InitDll / ExitDll are optional on Windows (VST3 SDK); e.g. iZotope plugins only export GetPluginFactory.
         // exit() already skips a null exitfn.
         if (v3_get == nullptr)
        #else
@@ -3606,8 +3647,12 @@ public:
        #if defined(CARLA_OS_MAC)
         v3_entry(pData->lib == nullptr ? fMacBundleLoader.getRef() : nullptr);
        #elif defined(CARLA_OS_WIN)
-        if (v3_entry != nullptr)
-            v3_entry();
+        // Chainlet: InitDll returns false when the module cannot be used (same check as the VST3 SDK host)
+        if (v3_entry != nullptr && ! v3_entry())
+        {
+            pData->engine->setLastError("VST3 plugin failed to initialize its module (InitDll)");
+            return false;
+        }
        #else
         v3_entry(pData->lib);
        #endif
@@ -3639,7 +3684,16 @@ public:
 
         if (! fV3.findPlugin(fV3ClassInfo, label))
         {
-            pData->engine->setLastError("Failed to find the requested plugin in the VST3 bundle");
+            // Chainlet: say which class was asked for
+            if (label != nullptr && label[0] != '\0')
+            {
+                const String error(String("Failed to find the plugin '") + label + "' in the VST3 bundle");
+                pData->engine->setLastError(error.buffer());
+            }
+            else
+            {
+                pData->engine->setLastError("Failed to find the requested plugin in the VST3 bundle");
+            }
             return false;
         }
 
@@ -3995,7 +4049,7 @@ private:
         }
 
         // must have all possible factories and exitfn set
-        // label selects a class in multi-plugin bundles (e.g. Waves WaveShell).
+        // Chainlet: label selects a class in multi-plugin bundles (e.g. Waves WaveShell).
         // It may be the class name (what getLabel() returns and projects store)
         // or the class id in tuid2str() format (what carla-discovery reports).
         // An empty label keeps the original behaviour: first audio class.
@@ -4010,6 +4064,8 @@ private:
             CARLA_SAFE_ASSERT_RETURN(numClasses > 0, exit());
 
             const bool hasLabel = label != nullptr && label[0] != '\0';
+            int32_t numAudioClasses = 0;
+            int32_t firstAudioClass = -1;
 
             // go through all relevant classes
             for (int32_t i=0; i<numClasses; ++i)
@@ -4034,9 +4090,27 @@ private:
                 if (std::strcmp(classInfo.v1.name, label) == 0 ||
                     std::strcmp(tuid2str(classInfo.v1.class_id), label) == 0)
                     return true;
+
+                if (numAudioClasses++ == 0)
+                    firstAudioClass = i;
             }
 
             carla_zeroStruct(classInfo);
+
+            // Chainlet: a plugin update can rename its class. With a single audio class there is
+            // nothing else the label could mean, so load that one instead of failing.
+            if (numAudioClasses == 1)
+            {
+                if (factory2 != nullptr)
+                    v3_cpp_obj(factory2)->get_class_info_2(factory2, firstAudioClass, &classInfo.v2);
+                else
+                    v3_cpp_obj(factory1)->get_class_info(factory1, firstAudioClass, &classInfo.v1);
+
+                carla_stderr("VST3 class '%s' not found, using the only audio class '%s' instead",
+                             label, classInfo.v1.name);
+                return true;
+            }
+
             return exit();
         }
 
@@ -4395,6 +4469,8 @@ private:
         bool isResizingFromPlugin;
         bool isVisible;
         bool pendingDestroy;
+        bool hasEditor;
+        bool isEditorResizable;
         uint32_t width, height;
         CarlaPluginUI* window;
 
@@ -4406,6 +4482,8 @@ private:
               isResizingFromPlugin(false),
               isVisible(false),
               pendingDestroy(false),
+              hasEditor(false),
+              isEditorResizable(false),
               width(0),
               height(0),
               window(nullptr) {}

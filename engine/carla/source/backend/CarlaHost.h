@@ -915,7 +915,8 @@ CARLA_API_EXPORT float carla_get_input_peak_value(CarlaHostHandle handle, uint p
 CARLA_API_EXPORT float carla_get_output_peak_value(CarlaHostHandle handle, uint pluginId, bool isLeft);
 
 /*!
- * Read and reset the peak values held since the previous call (no dropped peaks between polls).
+ * Read and reset the peak values held since the previous call. Reading and resetting is one atomic
+ * step per value, so a peak is neither lost nor returned twice.
  * Values are linear 0..1 in the order [inL, inR, outL, outR].
  * @param pluginId Plugin, or MAIN_CARLA_PLUGIN_ID for the whole rack
  * @param out      Pointer to a float[4] that receives the values
@@ -925,25 +926,28 @@ CARLA_API_EXPORT bool carla_read_peaks_hold(CarlaHostHandle handle, uint pluginI
 
 /*!
  * Turn the rack input or output on or off. Off means silence (faded within one block). Both start on.
- * @return false if the engine is not running, otherwise true
+ * The state is kept while the engine is stopped and applies again when it is started.
+ * @return false if the handle is null, otherwise true
  */
 CARLA_API_EXPORT bool carla_set_rack_active(CarlaHostHandle handle, bool isInput, bool active);
 
 /*!
- * Whether the rack input or output is on. Returns false if the engine is not running.
+ * Whether the rack input or output is on (also while the engine is stopped).
  */
 CARLA_API_EXPORT bool carla_get_rack_active(CarlaHostHandle handle, bool isInput);
 
 /*!
- * Whether the engine is currently handling incoming OSC messages (true only inside carla_engine_idle()'s OSC receive).
+ * Whether the calling thread is currently handling incoming OSC messages (true only inside
+ * carla_engine_idle()'s OSC receive, on the thread that called it).
  * Returns false if the engine is not running or OSC is not available.
  */
 CARLA_API_EXPORT bool carla_is_handling_osc(CarlaHostHandle handle);
 
 /*!
- * Redirect this library's stdout and stderr to a file (append mode, unbuffered). Applies to the whole process.
+ * Redirect this library's stdout and stderr to a file (append mode, unbuffered). Applies to every module in
+ * the process that shares this library's C runtime.
  * @param utf8Path File path in UTF-8
- * @return false if the path is null or empty, or the file cannot be opened
+ * @return false if the path is null or empty, or the file cannot be opened (the streams are left as they were)
  */
 CARLA_API_EXPORT bool carla_set_log_file(const char* utf8Path);
 

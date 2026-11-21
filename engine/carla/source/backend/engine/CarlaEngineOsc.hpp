@@ -15,6 +15,9 @@
 
 #include "extra/String.hpp"
 
+#include <atomic>
+#include <thread>
+
 #define CARLA_ENGINE_OSC_HANDLE_ARGS const CarlaPluginPtr& plugin, \
   const int argc, const lo_arg* const* const argv, const char* const types
 
@@ -54,10 +57,11 @@ public:
     void init(const char* name, int tcpPort, int udpPort) noexcept;
     void idle() const noexcept;
 
-    // true only while idle() is inside its receive loops
+    // Chainlet: true only for the thread that is inside idle()'s receive loops. Engine callbacks
+    // fired by other threads at the same moment (e.g. the background idle thread) are not OSC-made.
     bool isHandling() const noexcept
     {
-        return fHandling;
+        return fHandlingThread.load() == std::this_thread::get_id();
     }
     void close() noexcept;
 
@@ -125,7 +129,7 @@ private:
     String    fServerPathUDP;
     lo_server fServerTCP;
     lo_server fServerUDP;
-    mutable bool fHandling;
+    mutable std::atomic<std::thread::id> fHandlingThread;
 
     // -------------------------------------------------------------------
 

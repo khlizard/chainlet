@@ -985,13 +985,19 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
     uint32_t oldAudioOutCount = 0;
     uint32_t oldMidiOutCount  = 0;
     bool processed = false;
+    bool anyEnabled = false;
 
     // process plugins
     for (uint i=0; i < data->curPluginCount; ++i)
     {
         const CarlaPluginPtr plugin = data->plugins[i].plugin;
 
-        if (plugin.get() == nullptr || ! plugin->isEnabled() || ! plugin->tryLock(isOffline))
+        if (plugin.get() == nullptr || ! plugin->isEnabled())
+            continue;
+
+        anyEnabled = true;
+
+        if (! plugin->tryLock(isOffline))
             continue;
 
         if (processed)
@@ -1060,7 +1066,7 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
         plugin->initBuffers();
         plugin->process(inBuf, outBuf, cvBuf, cvBuf, frames);
 
-        // an inactive plugin outputs silence, pass its input through instead (bypass)
+        // Chainlet: an inactive plugin outputs silence, pass its input through instead (bypass)
         const bool bypassed = oldAudioInCount > 0
                            && plugin->getInternalParameterValue(PARAMETER_ACTIVE) < 0.5f;
 
@@ -1068,8 +1074,9 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
 
         if (bypassed)
         {
-            // a mono plugin feeds both outputs from the left input while active, keep that when bypassed
-            const bool mono = oldAudioInCount == 1 || oldAudioOutCount == 1;
+            // a plugin with one input feeds both outputs from the left input while active, keep that
+            // when bypassed. With two inputs both are in use (even with a single output), keep stereo.
+            const bool mono = oldAudioInCount == 1;
             carla_copyFloats(outBufReal[0], inBuf0, frames);
             carla_copyFloats(outBufReal[1], mono ? inBuf0 : inBuf1, frames);
         }
@@ -1114,17 +1121,16 @@ void RackGraph::process(CarlaEngine::ProtectedData* const data, const float* inB
             }
 
             for (int k = 0; k < 4; ++k)
-            {
-                if (pluginData.peaks[k] > pluginData.peaksHold[k])
-                    pluginData.peaksHold[k] = pluginData.peaks[k];
-            }
+                carla_peakHoldMax(pluginData.peaksHold[k], pluginData.peaks[k]);
         }
 
         processed = true;
     }
 
-    // nothing was processed (empty rack, or every plugin was busy): pass the input through instead of silence
-    if (! processed)
+    // Chainlet: a rack with no enabled plugin passes the input through instead of silence.
+    // When a plugin is enabled but busy (being loaded or changed) this block stays silent,
+    // so that the unprocessed input is never heard in place of the plugin's output.
+    if (! processed && ! anyEnabled)
     {
         carla_copyFloats(outBufReal[0], inBuf0, frames);
         carla_copyFloats(outBufReal[1], inBuf1, frames);
@@ -1240,10 +1246,7 @@ void RackGraph::processHelper(CarlaEngine::ProtectedData* const data, const floa
         };
 
         for (int k = 0; k < 4; ++k)
-        {
-            if (rackPeaks[k] > data->rackPeaksHold[k])
-                data->rackPeaksHold[k] = rackPeaks[k];
-        }
+            carla_peakHoldMax(data->rackPeaksHold[k], rackPeaks[k]);
     }
 
     // connect output buffers

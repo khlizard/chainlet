@@ -114,7 +114,8 @@ typedef void (*V3_EXITFN)(void);
 #elif defined(CARLA_OS_WIN)
 # define V3_ENTRYFNNAME "InitDll"
 # define V3_EXITFNNAME "ExitDll"
-typedef void (*V3_ENTRYFN)(void);
+// Chainlet: InitDll returns bool (VST3 SDK), false means the module failed to initialize
+typedef bool (*V3_ENTRYFN)(void);
 typedef void (*V3_EXITFN)(void);
 #else
 # define V3_ENTRYFNNAME "ModuleEntry"

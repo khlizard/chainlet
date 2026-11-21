@@ -112,6 +112,12 @@ else()
   set(LIBLO_FOUND FALSE)
 endif()
 
+# Chainlet: do not build an engine without OSC by accident
+if(MSVC AND CARLA_USE_OSC AND NOT LIBLO_FOUND)
+  message(FATAL_ERROR "CARLA_USE_OSC is ON but liblo was not found. "
+                      "Install liblo and pkgconf (vcpkg: see engine/vcpkg.json) and pass PKG_CONFIG_EXECUTABLE.")
+endif()
+
 if(PKGCONFIG_FOUND AND NOT WIN32)
   pkg_check_modules(LIBMAGIC IMPORTED_TARGET libmagic)
 else()

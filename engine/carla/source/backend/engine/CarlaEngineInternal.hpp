@@ -20,7 +20,12 @@
 # include "water/memory/Atomic.h"
 #endif
 
+#include <atomic>
 #include <vector>
+
+#ifdef _MSC_VER
+# include <intrin.h>
+#endif
 
 // FIXME only use CARLA_PREVENT_HEAP_ALLOCATION for structs
 // maybe separate macro
@@ -231,6 +236,60 @@ struct EngineNextAction {
 };
 
 // -----------------------------------------------------------------------
+// Chainlet: peak hold values, written by the audio thread and read-and-reset by the main thread.
+// The values stay plain floats (they live in structs that are zeroed and moved as a whole),
+// the two functions below are the only places allowed to race on them. Lock-free, real-time safe.
+
+static inline long* carla_peakHoldBits(float& hold) noexcept
+{
+    return reinterpret_cast<long*>(&hold);
+}
+
+// audio thread: hold = max(hold, value). Peaks are never negative, so their bit patterns order like the values.
+static inline void carla_peakHoldMax(float& hold, const float value) noexcept
+{
+    CARLA_SAFE_ASSERT_RETURN(sizeof(long) == sizeof(float),);
+
+    long newBits;
+    std::memcpy(&newBits, &value, sizeof(newBits));
+
+    if (newBits <= 0) // zero, negative or NaN-with-sign: nothing to hold
+        return;
+
+    long* const bits = carla_peakHoldBits(hold);
+
+    for (;;)
+    {
+       #ifdef _MSC_VER
+        const long oldBits = _InterlockedOr(bits, 0);
+        if (newBits <= oldBits || _InterlockedCompareExchange(bits, newBits, oldBits) == oldBits)
+            return;
+       #else
+        long oldBits = __atomic_load_n(bits, __ATOMIC_RELAXED);
+        if (newBits <= oldBits ||
+            __atomic_compare_exchange_n(bits, &oldBits, newBits, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            return;
+       #endif
+    }
+}
+
+// main thread: return the held value and reset it to zero in one step, so no peak is lost or returned twice
+static inline float carla_peakHoldTake(float& hold) noexcept
+{
+    long* const bits = carla_peakHoldBits(hold);
+
+   #ifdef _MSC_VER
+    const long oldBits = _InterlockedExchange(bits, 0);
+   #else
+    const long oldBits = __atomic_exchange_n(bits, 0, __ATOMIC_RELAXED);
+   #endif
+
+    float value;
+    std::memcpy(&value, &oldBits, sizeof(value));
+    return value;
+}
+
+// -----------------------------------------------------------------------
 // EnginePluginData
 
 struct EnginePluginData {
@@ -302,7 +361,7 @@ struct CarlaEngine::ProtectedData {
 #endif
     float peaks[4];
     float rackPeaksHold[4];
-    bool  rackInputActive, rackOutputActive;
+    std::atomic<bool> rackInputActive, rackOutputActive; // Chainlet: set by the main thread, read by the audio thread
     float rackInGain, rackOutGain;
 
     CarlaMutex pluginsToDeleteMutex;

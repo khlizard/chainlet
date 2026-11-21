@@ -35,6 +35,9 @@ public sealed class CarlaEngine : IDisposable
         if (_handle == 0) throw new InvalidOperationException("carla_standalone_host_init が NULL を返した。");
         s_current = this;
         CarlaNative.carla_set_engine_callback(_handle, s_callbackPtr, 0);
+        // ラックの ON/OFF はエンジン側（プロセスで1つ）が覚えている。新しいインスタンスは両方 ON から始める
+        CarlaNative.carla_set_rack_active(_handle, true, true);
+        CarlaNative.carla_set_rack_active(_handle, false, true);
     }
 
     // ---- ドライバ列挙 ---------------------------------------------------------------
@@ -271,11 +274,12 @@ public sealed class CarlaEngine : IDisposable
 
     /// <summary>
     /// ラックの入力（isInput = true）または出力の ON/OFF を設定する。OFF は無音（ブロック内でフェード）。
-    /// 起動直後は両方 ON。エンジン停止中は false を返し何もしない。
+    /// 最初は両方 ON。エンジンを止めても状態は残り、次に起動したとき音が出る前から効く
+    /// （出力を切ったまま起動し直しても、入力がそのまま出力へ流れない）。
     /// </summary>
     public bool SetRackActive(bool isInput, bool active) => CarlaNative.carla_set_rack_active(_handle, isInput, active);
 
-    /// <summary>ラックの入力または出力が ON か。エンジン停止中は false。</summary>
+    /// <summary>ラックの入力または出力が ON か（エンジン停止中も、覚えている状態を返す）。</summary>
     public bool GetRackActive(bool isInput) => CarlaNative.carla_get_rack_active(_handle, isInput);
 
     /// <summary>
@@ -298,8 +302,9 @@ public sealed class CarlaEngine : IDisposable
     }
 
     /// <summary>
-    /// エンジンの標準出力・標準エラー出力を、指定ファイルへ追記（バッファなし）で向ける。プロセス全体に効く。
-    /// パスが空、またはファイルを開けなければ false。
+    /// エンジンの標準出力・標準エラー出力を、指定ファイルへ追記（バッファなし）で向ける。
+    /// エンジンと同じ C ランタイムを使うモジュールに効く。
+    /// パスが空、またはファイルを開けなければ false（そのとき出力先は変わらない）。
     /// </summary>
     public static bool SetLogFile(string path)
         => !string.IsNullOrEmpty(path) && CarlaNative.carla_set_log_file(path);
