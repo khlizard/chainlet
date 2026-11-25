@@ -119,6 +119,44 @@ public partial class MainWindow : Window
         if (e.Category == UserPreferenceCategory.General && _theme == "auto") Dispatcher.BeginInvoke(ApplyTheme);
     }
 
+    // 右クリックメニューに残す項目。ブラウザ向けの項目（戻る・再読み込み・印刷・名前を付けて保存など）は出さない
+    private static readonly HashSet<string> EditMenuItems = new(StringComparer.Ordinal)
+    {
+        "undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll",
+#if DEBUG
+        "inspectElement",
+#endif
+    };
+
+    /// <summary>
+    /// WebView2 標準の右クリックメニューを、文字の編集に使う項目だけに絞る。
+    /// 入力欄でも文字の選択中でもない場所では、メニューを出さない。
+    /// </summary>
+    private void OnContextMenuRequested(object? sender, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        var target = e.ContextMenuTarget;
+        bool editing = target.IsEditable || target.HasSelection;
+        var items = e.MenuItems;
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            var item = items[i];
+            bool keep = item.Kind == CoreWebView2ContextMenuItemKind.Separator
+                || (EditMenuItems.Contains(item.Name) && (editing || item.Name == "inspectElement"));
+            if (!keep) items.RemoveAt(i);
+        }
+
+        // 項目を抜いたあとに残った、先頭・末尾・連続の区切り線を消す
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            if (items[i].Kind != CoreWebView2ContextMenuItemKind.Separator) continue;
+            bool edge = i == 0 || i == items.Count - 1;
+            bool doubled = i > 0 && items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator;
+            if (edge || doubled) items.RemoveAt(i);
+        }
+
+        if (items.Count == 0) e.Handled = true; // 空のメニューは出さない
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
@@ -148,6 +186,7 @@ public partial class MainWindow : Window
             // Ctrl+N / Ctrl+O / Ctrl+S などをブラウザに取られず、画面のショートカットに届くようにする（F5 の再読み込みなども止まる）
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
+            core.ContextMenuRequested += OnContextMenuRequested;
             ApplyTheme();
             _bridge?.Attach(core);
 
