@@ -157,6 +157,18 @@ public partial class MainWindow : Window
         if (items.Count == 0) e.Handled = true; // 空のメニューは出さない
     }
 
+    // index.html が無く、NavigateToString で案内を出しているか（そのときだけ data: への移動を通す）
+    private bool _inlinePage;
+
+    /// <summary>
+    /// 自分の画面以外へは移動させない。リンクのクリック、ファイルのドロップ（そのファイルへ移動する）、
+    /// location の書き換えなどで画面が置き換わるのを止める。
+    /// </summary>
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!AppNavigation.IsAllowed(e.Uri, _inlinePage)) e.Cancel = true;
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
@@ -187,6 +199,9 @@ public partial class MainWindow : Window
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
             core.ContextMenuRequested += OnContextMenuRequested;
+            core.NavigationStarting += OnNavigationStarting;
+            // window.open や Ctrl+クリック・中クリックのリンクで、新しいウィンドウを開かせない
+            core.NewWindowRequested += (_, a) => a.Handled = true;
             ApplyTheme();
             _bridge?.Attach(core);
 
@@ -202,12 +217,13 @@ public partial class MainWindow : Window
                 }
                 core.NavigationCompleted += OnFirstNavigation;
                 // ホスト名は予約ドメイン .example にする（.local だと名前解決を待ってページの表示が約 2 秒遅れた）
-                core.SetVirtualHostNameToFolderMapping("carlahost.example", root, CoreWebView2HostResourceAccessKind.Allow);
-                core.Navigate("https://carlahost.example/index.html");
+                core.SetVirtualHostNameToFolderMapping(AppNavigation.Host, root, CoreWebView2HostResourceAccessKind.Allow);
+                core.Navigate(AppNavigation.StartUrl);
                 return;
             }
             else
             {
+                _inlinePage = true;
                 core.NavigateToString("<html><body style=\"font-family:sans-serif;background:#1e1e1e;color:#ddd;padding:2em\">"
                     + "<h2>Web UI が見つかりません</h2><p>wwwroot/index.html がありません: "
                     + System.Net.WebUtility.HtmlEncode(root) + "</p></body></html>");
