@@ -10,7 +10,12 @@ body {
   line-height: 1.4;
   background: var(--bg);
   color: var(--fg);
+  /* アプリの画面なので、文字をドラッグで選ばせない。写したい所だけ .selectable で許す（入力欄は選べる） */
+  user-select: none;
+  cursor: default;
 }
+
+.selectable, .add-item-path, .folder-list .path { user-select: text; cursor: auto; }
 
 [hidden] { display: none !important; }
 

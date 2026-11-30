@@ -198,6 +198,11 @@ public partial class MainWindow : Window
             // Ctrl+N / Ctrl+O / Ctrl+S などをブラウザに取られず、画面のショートカットに届くようにする（F5 の再読み込みなども止まる）
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
 #endif
+            // Ctrl+ホイール・Ctrl+±・ピンチで画面を拡大させない。リンクに乗ったときの URL を左下に出さない
+            core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.DownloadStarting += (_, a) => a.Cancel = true;
             core.ContextMenuRequested += OnContextMenuRequested;
             core.NavigationStarting += OnNavigationStarting;
             // window.open や Ctrl+クリック・中クリックのリンクで、新しいウィンドウを開かせない

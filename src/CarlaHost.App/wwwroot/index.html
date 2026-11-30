@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 読み込めるのはこのアプリのファイルだけ。インラインの script・style は使わない -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Chainlet</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/app.js"></script>
@@ -26,7 +29,7 @@
 
   <div class="error-bar" id="error-bar" role="alert" hidden>
     <strong class="error-label">エラー</strong>
-    <span class="error-text" id="error-text"></span>
+    <span class="error-text selectable" id="error-text"></span>
     <button type="button" class="btn" id="error-close">閉じる</button>
   </div>
 
@@ -149,8 +152,8 @@
       <button type="button" class="btn btn-icon" id="about-close" aria-label="閉じる"></button>
     </div>
     <div class="dialog-body">
-      <p id="about-version"></p>
-      <p class="muted">ライセンスは GPL-3.0-or-later。ソースコードは <span id="about-source"></span> にあります。</p>
+      <p class="selectable" id="about-version"></p>
+      <p class="muted">ライセンスは GPL-3.0-or-later。ソースコードは <span class="selectable" id="about-source"></span> にあります。</p>
       <div class="add-actions">
         <button type="button" class="btn" id="about-license">ライセンスを開く</button>
         <button type="button" class="btn" id="about-notices">同梱ソフトの表示を開く</button>

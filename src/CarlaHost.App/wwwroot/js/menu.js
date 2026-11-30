@@ -138,6 +138,8 @@ export function initMenu() {
   window.addEventListener("resize", () => {
     if (m.matches(":popover-open")) place();
   });
+  // OS のメニューと違い、ほかのウィンドウ（プラグインの画面など）へ移っても勝手には閉じないので閉じる
+  window.addEventListener("blur", close);
   document.addEventListener("keydown", onShortcut);
   onThemeChange((theme) => {
     for (const el of m.querySelectorAll("[data-theme]"))

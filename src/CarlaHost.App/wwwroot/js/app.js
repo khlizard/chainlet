@@ -7,7 +7,10 @@ import { initMeters, onLevels } from "./meters.js";
 import { syncTheme } from "./theme.js";
 import { initMenu } from "./menu.js";
 import { initAbout } from "./about.js";
+import { initGuards } from "./guards.js";
 import { $ } from "./dom.js";
+
+initGuards();
 
 onEvent("engineState", (e) => setEngine(e));
 onEvent("pluginsChanged", (list) => setPlugins(list));
