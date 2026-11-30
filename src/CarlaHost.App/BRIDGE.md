@@ -8,6 +8,11 @@ WebView2 の `postMessage` で JSON をやりとりする。C# 側は `CoreWebVi
 { "id": 12, "cmd": "setParameter", "args": { "pluginId": 0, "paramId": 3, "value": 0.5 } }
 ```
 
+JS 側は、30 秒たっても応答が無ければ失敗として扱う（`bridge.js` の `TIMEOUT_MS`）。ただし次の要求はタイムアウトさせない（`NO_TIMEOUT`）。ダイアログで選ぶのを待つもの、プラグインやドライバを読むもので、30 秒を超えることがあるため。固まったときは C# 側の LoadGuard が「待つ／起動し直す」を聞く。
+
+- `openProject`、`saveProject`、`browseFolder`、`addPluginFromDialog`
+- `listPluginFiles`、`addPlugin`、`applyAudioSettings`、`getDeviceInfo`、`listDrivers`、`showPluginUi`、`newProject`
+
 ## 応答（C# → JS）
 
 ```json

@@ -1,5 +1,11 @@
 // C# ホストとの JSON メッセージ（BRIDGE.md）。WebView2 が無い環境では mock.js を使う。
 const TIMEOUT_MS = 30000;
+// タイムアウトさせない要求。ダイアログで選ぶのを待つもの、プラグインやドライバを読むもの（30 秒を超えることがある）。
+// 固まったときはホスト側の LoadGuard が「待つ／起動し直す」を聞くので、画面が先に諦めない
+const NO_TIMEOUT = new Set([
+  "openProject", "saveProject", "browseFolder", "addPluginFromDialog",
+  "listPluginFiles", "addPlugin", "applyAudioSettings", "getDeviceInfo", "listDrivers", "showPluginUi", "newProject",
+]);
 const pending = new Map();
 const handlers = new Map();
 let nextId = 1;
@@ -57,7 +63,7 @@ if (!isMock) {
 export function request(cmd, args) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
-    const timer = setTimeout(() => {
+    const timer = NO_TIMEOUT.has(cmd) ? undefined : setTimeout(() => {
       pending.delete(id);
       reject(new Error(`${cmd}: 応答がありません（30 秒でタイムアウト）`));
     }, TIMEOUT_MS);
