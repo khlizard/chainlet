@@ -21,6 +21,7 @@ export function oscLine(text, label, onCopyFailed) {
   return {
     el,
     set(t) {
+      if (t === current) return; // 同じなら DOM を書かない（描画のたびに全行で呼ばれる）
       current = t;
       code.textContent = t;
     },

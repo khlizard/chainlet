@@ -100,7 +100,8 @@ public:
 #endif
         requested.channels = 2;
         requested.freq = static_cast<int>(pData->options.audioSampleRate);
-        requested.samples = static_cast<Uint16>(pData->options.audioBufferSize);
+        // Chainlet: 0 means the driver chooses, which this driver cannot, so use 512
+        requested.samples = static_cast<Uint16>(pData->options.audioBufferSize != 0 ? pData->options.audioBufferSize : 512);
         requested.callback = carla_sdl_process_callback;
         requested.userdata = this;
 

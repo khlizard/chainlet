@@ -52,6 +52,8 @@ public sealed record EngineStartOptions
     public bool OscLocalOnly { get; init; }
     public string? AudioDevice { get; init; }
     public int? BufferSize { get; init; }
+    /// <summary>バッファ「既定」（BufferSize が null）のとき、ドライバの設定値で開く（ASIO だけ）。</summary>
+    public bool DriverChoosesBuffer { get; init; }
     public int? SampleRate { get; init; }
 }
 

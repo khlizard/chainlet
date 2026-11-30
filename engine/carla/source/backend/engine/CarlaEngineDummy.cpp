@@ -54,7 +54,8 @@ public:
             return false;
         }
 
-        pData->bufferSize = pData->options.audioBufferSize;
+        // Chainlet: 0 means the driver chooses, which this driver cannot, so use 512
+        pData->bufferSize = pData->options.audioBufferSize != 0 ? pData->options.audioBufferSize : 512;
         pData->sampleRate = pData->options.audioSampleRate;
         pData->initTime(pData->options.transportExtra);
 

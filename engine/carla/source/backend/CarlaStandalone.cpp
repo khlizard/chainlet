@@ -764,7 +764,8 @@ void carla_set_engine_option(CarlaHostHandle handle, EngineOption option, int va
             break;
 
         case CB::ENGINE_OPTION_AUDIO_BUFFER_SIZE:
-            CARLA_SAFE_ASSERT_RETURN(value >= 8,);
+            // Chainlet: 0 lets the driver choose (ASIO only, other drivers use 512)
+            CARLA_SAFE_ASSERT_RETURN(value == 0 || value >= 8,);
             shandle.engineOptions.audioBufferSize = static_cast<uint>(value);
             break;
 

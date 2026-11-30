@@ -331,6 +331,10 @@ public:
 
         uint bufferFrames = pData->options.audioBufferSize;
 
+        // Chainlet: with 0, ASIO opens at the driver's preferred size (RtAudio does this for 0); other APIs use 512
+        if (bufferFrames == 0 && fAudio.getCurrentApi() != RtAudio::WINDOWS_ASIO)
+            bufferFrames = 512;
+
         try {
             fAudio.openStream(oParams.nChannels > 0 ? &oParams : nullptr,
                               iParams.nChannels > 0 ? &iParams : nullptr,

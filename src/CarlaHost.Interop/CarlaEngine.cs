@@ -120,18 +120,19 @@ public sealed class CarlaEngine : IDisposable
         return ok;
     }
 
-    /// <summary>Carla の既定のバッファサイズ（CarlaEngineData.cpp の EngineOptions）。</summary>
+    /// <summary>Carla の既定のバッファサイズ（CarlaEngineData.cpp の EngineOptions）。ASIO 以外で 0 を渡したときもこの値で開く。</summary>
     public const int DefaultBufferSize = 512;
 
     /// <summary>
     /// 起動前に渡すオプションの一覧。Carla は前回渡した値を覚えている（エンジンを作り直しても残る）ので、
     /// 「既定」のデバイスとバッファも値として渡し直す。デバイスの "" は既定のデバイス。
+    /// バッファ「既定」は DefaultBufferSize。ただし DriverChoosesBuffer のときは 0（ドライバの設定値で開く）。
     /// </summary>
     public static IEnumerable<(EngineOption Option, int Value, string? Text)> StartOptionValues(EngineStartOptions options)
     {
         yield return (EngineOption.ProcessMode, (int)options.ProcessMode, null);
         yield return (EngineOption.AudioDevice, 0, options.AudioDevice ?? "");
-        yield return (EngineOption.AudioBufferSize, options.BufferSize ?? DefaultBufferSize, null);
+        yield return (EngineOption.AudioBufferSize, options.BufferSize ?? (options.DriverChoosesBuffer ? 0 : DefaultBufferSize), null);
         if (options.SampleRate is { } sr) yield return (EngineOption.AudioSampleRate, sr, null);
         yield return (EngineOption.OscEnabled, options.OscEnabled ? 1 : 0, null);
         yield return (EngineOption.OscLocalOnly, options.OscLocalOnly ? 1 : 0, null);

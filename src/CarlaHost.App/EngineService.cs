@@ -16,7 +16,7 @@ public sealed class EngineService : IDisposable
 
     private readonly Dispatcher _dispatcher;
     private readonly CarlaEngine _engine = new();
-    private readonly DispatcherTimer _timer;
+    private readonly HighResolutionTicker _timer;
     private readonly string _settingsPath = SettingsStore.DefaultPath;
     private readonly bool _settingsWritable; // 起動時に settings.json を読めなかったら false（中身を上書きで消さない）
     private string? _settingsNotice;         // 起動時に settings.json を退避した・読めなかったことの知らせ（Start で画面に出す）
@@ -81,8 +81,7 @@ public sealed class EngineService : IDisposable
             _settingsNotice = "設定ファイルを読めなかったため、既定の設定で起動しました。今回の設定の変更は保存しません。";
         }
         _engine.Callback += OnEngineCallback;
-        _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = TimeSpan.FromMilliseconds(20) };
-        _timer.Tick += (_, _) => Tick();
+        _timer = new HighResolutionTicker(dispatcher, TimeSpan.FromMilliseconds(20), Tick);
     }
 
     // ---- 起動・停止 -----------------------------------------------------------------
@@ -288,6 +287,7 @@ public sealed class EngineService : IDisposable
             OscLocalOnly = !Settings.OscAllowRemote,
             AudioDevice = Settings.Device, // "" は既定のデバイス（Carla は前回の値を覚えているので、毎回渡す）
             BufferSize = Settings.BufferSize,
+            DriverChoosesBuffer = driver == AsioDriver, // 既定のとき、ASIO はドライバの設定値で開く
             SampleRate = Settings.SampleRate,
         };
         string clientName = AppSettings.IsValidClientName(Settings.ClientName) ? Settings.ClientName : AppSettings.DefaultClientName;
@@ -416,7 +416,7 @@ public sealed class EngineService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _timer.Stop();
+        _timer.Dispose();
         try { StopEngine(); } catch { }
         _engine.Dispose();
         _guard.Dispose();
@@ -525,8 +525,13 @@ public sealed class EngineService : IDisposable
             var items = _dirtyParams.ToArray();
             _dirtyParams.Clear();
             foreach (var ((pid, paramId), value) in items)
-                if (pid < _engine.PluginCount)
-                    Raise("parameterChanged", new { pluginId = pid, paramId, value, text = ParamText(pid, paramId, value) });
+            {
+                if (pid >= _engine.PluginCount) continue;
+                // 画面に出すのは有効な入力パラメータだけ。出力（メーターなど）は ParamText（プラグインの呼び出し）も送信もしない
+                var info = _engine.GetParameterInfo(pid, paramId);
+                if (info is null || info.Type != ParameterType.Input || !info.Hints.HasFlag(ParameterHints.IsEnabled)) continue;
+                Raise("parameterChanged", new { pluginId = pid, paramId, value, text = ParamText(pid, paramId, value) });
+            }
         }
         if (_dirtyPluginStates.Count > 0)
         {
@@ -684,6 +689,17 @@ public sealed class EngineService : IDisposable
             _engine.GetInternalParameterValue(pid, ParamActive) >= 0.5f,
             _engine.GetInternalParameterValue(pid, ParamVolume),
             _engine.GetInternalParameterValue(pid, ParamDryWet), ps);
+    }
+
+    // 操作の応答としてプラグイン一覧を返す。操作中に溜まったエンジンの通知を先に処理し、
+    // 次の Tick で同じ一覧をもう一度作って送らないように、変更の印を消してから作る
+    private List<PluginDto> PluginsReply()
+    {
+        DrainCallbacks();
+        _pluginsDirty = false;
+        _dirtyParams.Clear();
+        _dirtyPluginStates.Clear();
+        return GetPlugins();
     }
 
     public List<PluginDto> GetPlugins()
@@ -967,7 +983,7 @@ public sealed class EngineService : IDisposable
         }
         MarkModified();
         _pluginsDirty = true;
-        return GetPlugins();
+        return PluginsReply();
     }
 
     public List<PluginDto>? AddPluginFromDialog()
@@ -995,7 +1011,7 @@ public sealed class EngineService : IDisposable
         DrainCallbacks(); // 削除の通知（画面を開いているプラグインの番号のずれ直し）を、応答を作る前に処理する
         MarkModified();
         _pluginsDirty = true;
-        return GetPlugins();
+        return PluginsReply();
     }
 
     public List<PluginDto> MovePlugin(int pluginId, int toIndex)
@@ -1025,7 +1041,7 @@ public sealed class EngineService : IDisposable
             if (cur != pluginId) MarkModified();
             _pluginsDirty = true;
         }
-        return GetPlugins();
+        return PluginsReply();
     }
 
     public string SetParameter(int pluginId, int paramId, float value)
@@ -1181,7 +1197,7 @@ public sealed class EngineService : IDisposable
         AppLog.Info("プロジェクトを開いた: " + path);
         ApplyRestoreOutcome();
         _pluginsDirty = true;
-        return new { engine = GetEngineState(), plugins = GetPlugins(), settings = Settings };
+        return new { engine = GetEngineState(), plugins = PluginsReply(), settings = Settings };
     }
 
     public List<PluginDto> NewProject()
@@ -1192,7 +1208,7 @@ public sealed class EngineService : IDisposable
         SetProject(null);
         ClearModified();
         _pluginsDirty = true;
-        return GetPlugins();
+        return PluginsReply();
     }
 
     private void SetProject(string? path)

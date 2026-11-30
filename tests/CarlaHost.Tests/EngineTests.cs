@@ -319,6 +319,25 @@ public class EngineTests
     }
 
     [Fact]
+    public void StartOptionValues_DriverChoosesBuffer_PassesZeroOnlyWhenBufferIsDefault()
+    {
+        // ドライバ任せ（ASIO）のとき、バッファ「既定」は 0。明示した値はそのまま渡す
+        var driverChooses = CarlaEngine.StartOptionValues(new EngineStartOptions { DriverChoosesBuffer = true }).ToList();
+        Assert.Contains((EngineOption.AudioBufferSize, 0, (string?)null), driverChooses);
+
+        var explicitSize = CarlaEngine.StartOptionValues(new EngineStartOptions { DriverChoosesBuffer = true, BufferSize = 256 }).ToList();
+        Assert.Contains((EngineOption.AudioBufferSize, 256, (string?)null), explicitSize);
+    }
+
+    [Fact]
+    public void Start_ZeroBuffer_FallsBackTo512OnNonAsioDriver()
+    {
+        // 0（ドライバ任せ）を渡しても、ASIO 以外では 512 で開く
+        using var engine = StartDummy(new EngineStartOptions { DriverChoosesBuffer = true });
+        Assert.Equal(512u, engine.BufferSize);
+    }
+
+    [Fact]
     public void Start_DefaultBufferSize_ResetsAfterExplicitValue()
     {
         using var engine = new CarlaEngine();

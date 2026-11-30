@@ -10,7 +10,7 @@
 #include <ctime>
 
 #ifdef _MSC_VER
-# include <sys/timeb.h>
+# include <chrono>
 # include <sys/types.h>
 #else
 # include <sys/time.h>
@@ -706,9 +706,9 @@ void CarlaEngine::ProtectedData::doNextPluginAction() noexcept
 static int64_t getTimeInMicroseconds() noexcept
 {
 #if defined(_MSC_VER)
-    struct _timeb tb;
-    _ftime_s (&tb);
-    return ((int64_t) tb.time) * 1000 + tb.millitm;
+    // Chainlet: _ftime_s gives milliseconds, which made the DSP load about 1000 times too low; return microseconds
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 #elif defined(CARLA_OS_MAC) || defined(CARLA_OS_WIN)
     struct timeval tv;
     gettimeofday(&tv, nullptr);

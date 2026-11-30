@@ -22,8 +22,11 @@ function controlRow(cfg) {
   const sender = throttle((v) => cfg.send(v), 33);
 
   let input;
+  let shownText = null;
   const showText = (text) => {
     const t = withUnit(text, cfg.unit);
+    if (t === shownText) return; // 同じなら DOM を書かない（描画のたびに全行で呼ばれる）
+    shownText = t;
     out.textContent = t;
     if (cfg.kind !== "checkbox") input.setAttribute("aria-valuetext", t);
   };
@@ -159,7 +162,19 @@ export function mountDetail(dispatch) {
     rows.get("volume")?.set(plugin.volume, pct(plugin.volume));
     rows.get("drywet")?.set(plugin.dryWet, pct(plugin.dryWet));
     for (const p of plugin.parameters || []) rows.get(`param:${p.id}`)?.set(p.value, p.text);
-    if (activeTag) activeTag.textContent = plugin.active ? "ON" : "OFF";
+    const tag = plugin.active ? "ON" : "OFF";
+    if (activeTag && activeTag.textContent !== tag) activeTag.textContent = tag;
+  }
+
+  // パラメータの構成（値は含まない）。一覧は受け取ったときに配列ごと入れ替わり、値はその場で書き換わるので、配列ごとに 1 回だけ作る
+  const paramSigs = new WeakMap();
+  function paramSig(params) {
+    let sig = paramSigs.get(params);
+    if (sig === undefined) {
+      sig = JSON.stringify(params.map((p) => [p.id, p.name, p.min, p.max, p.isBoolean, p.isInteger]));
+      paramSigs.set(params, sig);
+    }
+    return sig;
   }
 
   function emptyView({ hasPlugins, engine, client }) {
@@ -179,9 +194,9 @@ export function mountDetail(dispatch) {
     render(props) {
       const { plugin, rackGen, hasPlugins, engine, client } = props;
       const osc = [engine?.osc?.enabled, engine?.osc?.urlUdp, engine?.osc?.urlTcp];
-      const key = JSON.stringify(plugin
-        ? [rackGen, plugin.id, plugin.name, plugin.type, plugin.maker, client, (plugin.parameters || []).map((p) => [p.id, p.name, p.min, p.max, p.isBoolean, p.isInteger])]
-        : [null, hasPlugins, client, osc]);
+      const key = plugin
+        ? JSON.stringify([rackGen, plugin.id, plugin.name, plugin.type, plugin.maker, client]) + (plugin.parameters ? paramSig(plugin.parameters) : "")
+        : JSON.stringify([null, hasPlugins, client, osc]);
       if (key !== lastKey) {
         lastKey = key;
         const pluginKey = plugin ? `${plugin.id}\n${plugin.name}` : null;

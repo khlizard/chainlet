@@ -51,10 +51,11 @@ function showError(text) {
 
 // ---- 描画 -----------------------------------------------------------------------
 
+// 描画は次のフレームで 1 回にまとめる（ホストからのメッセージは 1 件ずつ別に届くので、マイクロタスクではまとまらない）
 function invalidate() {
   if (renderQueued) return;
   renderQueued = true;
-  queueMicrotask(render);
+  requestAnimationFrame(render);
 }
 
 function render() {
