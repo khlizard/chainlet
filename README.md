@@ -156,7 +156,7 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 | `engine/carla/` | Carla のソース（下記のコミットを取り込み、Windows 向けに改変） |
 | `engine/vcpkg.json` | エンジンの依存ライブラリ（liblo, pkgconf） |
 | `src/CarlaHost.Interop/` | エンジン DLL の C# ラッパー |
-| `src/CarlaHost.Core/` | 設定、プラグインフォルダ走査（WPF 非依存） |
+| `src/CarlaHost.Core/` | 設定・プロジェクト・ファイルの読み書き、プラグインフォルダの走査と VST3 の一覧、ログ、画面の移動の許可（WPF 非依存） |
 | `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、C# との通信仕様は `BRIDGE.md` |
 | `tests/CarlaHost.Tests/` | xUnit テスト |
 | `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |

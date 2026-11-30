@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace CarlaHost.Core;
 
@@ -29,14 +30,57 @@ public sealed class AppSettings
     /// <summary>テーマの値を "auto" / "light" / "dark" のどれかに直す（それ以外は "auto"）。</summary>
     public static string NormalizeTheme(string? theme) => theme is "light" or "dark" ? theme : "auto";
 
-    public static List<string> DefaultPluginFolders() =>
-        new[]
-        {
-            @"C:\Program Files\Common Files\VST3",
-            @"C:\Program Files\Common Files\CLAP",
-            @"C:\Program Files\VSTPlugins",
-            @"C:\Program Files\Steinberg\VSTPlugins",
-        }.Where(Directory.Exists).ToList();
+    public const string DefaultClientName = "Chainlet";
+    public const int DefaultOscPort = 22752;
+    /// <summary>Carla が受け付ける範囲（それより小さい値は黙って無視される）。</summary>
+    public const int MinSampleRate = 22050, MaxSampleRate = 384000;
+    public const int MinBufferSize = 8, MaxBufferSize = 8192;
+
+    /// <summary>既定のプラグインフォルダのうち、この PC にあるもの。Windows が C: 以外にあっても探せるよう、Program Files の場所は OS に聞く。</summary>
+    public static List<string> DefaultPluginFolders()
+    {
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles);
+        string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var list = new List<string>();
+        if (common.Length > 0) list.AddRange([Path.Combine(common, "VST3"), Path.Combine(common, "CLAP")]);
+        if (programs.Length > 0) list.AddRange([Path.Combine(programs, "VSTPlugins"), Path.Combine(programs, "Steinberg", "VSTPlugins")]);
+        return list.Where(Directory.Exists).ToList();
+    }
+
+    /// <summary>クライアント名は OSC アドレスの先頭（/名前/...）になるので、半角の英数字と _ - だけで 64 文字まで。</summary>
+    public static bool IsValidClientName(string? name) => name is { Length: > 0 and <= 64 } && ClientNamePattern.IsMatch(name);
+
+    private static readonly Regex ClientNamePattern = new("^[A-Za-z0-9_-]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// ファイルや画面から来た値を、使える範囲に直す。null は既定値に、範囲外の数は既定値（レート・バッファは null＝既定）にする。
+    /// 古い版のファイル、手で書き換えたファイル、他の PC のプロジェクトを読んだときに、エンジンへおかしな値を渡さないため。
+    /// </summary>
+    public void Normalize()
+    {
+        Driver ??= "";
+        Device ??= "";
+        if (SampleRate is < MinSampleRate or > MaxSampleRate) SampleRate = null;
+        if (BufferSize is < MinBufferSize or > MaxBufferSize) BufferSize = null;
+        if (OscTcpPort is < 0 or > 65535) OscTcpPort = DefaultOscPort;
+        if (OscUdpPort is < 0 or > 65535) OscUdpPort = DefaultOscPort;
+        ClientName = IsValidClientName(ClientName?.Trim()) ? ClientName!.Trim() : DefaultClientName;
+        PluginFolders = (PluginFolders ?? DefaultPluginFolders())
+            .Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        InputLeft = Math.Max(0, InputLeft);
+        InputRight = Math.Max(0, InputRight);
+        OutputLeft = Math.Max(0, OutputLeft);
+        OutputRight = Math.Max(0, OutputRight);
+        Theme = NormalizeTheme(Theme);
+    }
+
+    /// <summary>複製（失敗したときに元へ戻すために使う）。</summary>
+    public AppSettings Clone()
+    {
+        var c = (AppSettings)MemberwiseClone();
+        c.PluginFolders = [.. PluginFolders];
+        return c;
+    }
 }
 
 public static class SettingsStore
@@ -71,7 +115,10 @@ public static class SettingsStore
     /// <item>読めない（ほかのプログラムが使用中、権限が無い）：既定値。中身は正しいかもしれないので、保存しない（Writable = false）。</item>
     /// </list>
     /// </summary>
-    public static SettingsLoad Open(string path)
+    public static SettingsLoad Open(string path) => Open(path, DateTime.Now);
+
+    /// <summary>now は退避先の名前に入れる日時（テストで同じ秒を作るため）。</summary>
+    internal static SettingsLoad Open(string path, DateTime now)
     {
         string text;
         try
@@ -92,27 +139,22 @@ public static class SettingsStore
         {
         }
         // 壊れている。退避できなければ、上書きで消さないよう保存しない
-        string? backup = MoveAside(path);
+        string? backup = MoveAside(path, now);
         return new SettingsLoad(new AppSettings(), backup is not null, backup);
     }
 
     private static AppSettings? Parse(string text)
     {
         var s = JsonSerializer.Deserialize<AppSettings>(text, Json);
-        if (s is null) return null;
-        s.PluginFolders ??= AppSettings.DefaultPluginFolders();
-        s.Driver ??= "";
-        s.Device ??= "";
-        s.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
-        s.Theme = AppSettings.NormalizeTheme(s.Theme);
+        s?.Normalize();
         return s;
     }
 
     /// <summary>path を &lt;名前&gt;.&lt;日時&gt;.bad.json に移す（同名があれば -2、-3…）。移した先、できなければ null。</summary>
-    private static string? MoveAside(string path)
+    private static string? MoveAside(string path, DateTime now)
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        string stem = Path.GetFileNameWithoutExtension(path) + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string stem = Path.GetFileNameWithoutExtension(path) + "." + now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         for (int n = 1; n < 100; n++)
         {
             string dest = Path.Combine(dir, stem + (n == 1 ? "" : "-" + n) + ".bad.json");

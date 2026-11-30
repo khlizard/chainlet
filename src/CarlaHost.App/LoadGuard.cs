@@ -142,41 +142,46 @@ public sealed class LoadGuard : IDisposable
         AppLog.Info($"読み込みが {HangAfter.TotalSeconds:0} 秒以上終わらない: {Summary(record)}");
         var thread = new Thread(() =>
         {
-            var dlg = new ChoiceDialog(message, null, choices.Select(c => c.Label).ToList()) { Topmost = true };
-            lock (_lock)
-            {
-                if (_step != step) return; // 出す前に進んだ
-                _dialog = dlg;
-                _dialogStep = step;
-            }
-            dlg.ShowDialog();
-            lock (_lock)
-            {
-                if (_dialog == dlg) _dialog = null;
-            }
-            string? decision = dlg.Result >= 0 ? choices[dlg.Result].Decision : null;
-            if (decision is not null)
-            {
-                RestartWith(decision);
-            }
-            else
-            {
-                // 「待つ」：さらに同じだけ待ってから、もう一度聞く
-                lock (_lock)
-                {
-                    if (_step == step)
-                    {
-                        _stepTick = Environment.TickCount64;
-                        _promptedStep = -1;
-                    }
-                }
-                if (dlg.Result >= 0) AppLog.Info("読み込みを待つ");
-            }
-            Dispatcher.CurrentDispatcher.InvokeShutdown();
+            try { RunHangDialog(message, choices, step); }
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); } // 早く抜けたときも、このスレッドの Dispatcher を止める
         })
         { IsBackground = true, Name = "Chainlet.HangDialog" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    private void RunHangDialog(string message, List<Choice> choices, int step)
+    {
+        var dlg = new ChoiceDialog(message, null, choices.Select(c => c.Label).ToList()) { Topmost = true };
+        lock (_lock)
+        {
+            if (_step != step) return; // 出す前に進んだ
+            _dialog = dlg;
+            _dialogStep = step;
+        }
+        dlg.ShowDialog();
+        lock (_lock)
+        {
+            if (_dialog == dlg) _dialog = null;
+        }
+        string? decision = dlg.Result >= 0 ? choices[dlg.Result].Decision : null;
+        if (decision is not null)
+        {
+            RestartWith(decision);
+        }
+        else
+        {
+            // 「待つ」：さらに同じだけ待ってから、もう一度聞く
+            lock (_lock)
+            {
+                if (_step == step)
+                {
+                    _stepTick = Environment.TickCount64;
+                    _promptedStep = -1;
+                }
+            }
+            if (dlg.Result >= 0) AppLog.Info("読み込みを待つ");
+        }
     }
 
     private static (string Message, List<Choice> Choices) Describe(LoadRecord r)

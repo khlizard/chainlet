@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -24,8 +25,12 @@ public sealed class EngineService : IDisposable
     private readonly Dictionary<(uint, uint), float> _dirtyParams = new();
     private readonly HashSet<uint> _dirtyPluginStates = new();
     private readonly HashSet<uint> _visibleUis = new();
-    private bool _pluginsDirty, _engineDirty, _suppress, _disposed;
-    private string? _restoreFile;
+    private bool _pluginsDirty, _engineDirty, _disposed;
+    private string? _restoreFile;      // 次にエンジンが起動したら（または今すぐ）読み込むラック（一時ファイル）
+    private RestoreOutcome? _lastRestore; // 直前に復元したラックの結果。ClearModified の後で ApplyRestoreOutcome が使う
+    // エンジンからの通知。エンジンのスレッドから届くので溜めておき、UI スレッドの Tick（20ms ごと）でまとめて処理する。
+    // 1 件ずつ BeginInvoke すると、プラグインの画面でつまみを回したときに大量に積まれ、入力と描画が待たされる
+    private readonly ConcurrentQueue<EngineCallbackEventArgs> _callbacks = new();
     private readonly LoadGuard _guard = new(); // 読み込みの途中で落ちた・固まったときに、どこで止まったかを残す
     private string _currentDriver = "";
     private long _quietUntil; // これより前に届いたエンジンからの通知は「変更」に数えない（読み込み直後にプラグインが出す通知）
@@ -147,6 +152,7 @@ public sealed class EngineService : IDisposable
         if (openError is not null) Raise("error", new { message = "プロジェクトを開けませんでした: " + openError });
         if (ProjectPath is not null) AppLog.Info("プロジェクトを開いた: " + ProjectPath);
         ClearModified();
+        ApplyRestoreOutcome();
         if (recovery.Decision == LoadRecord.SkipPlugin && exists)
         {
             string plugin = $"「{recovery.PluginName}」";
@@ -238,8 +244,7 @@ public sealed class EngineService : IDisposable
         var file = ProjectFile.Load(path);
         string tmp = TempRackPath();
         File.WriteAllText(tmp, file.Rack);
-        if (_restoreFile is { } old) { try { File.Delete(old); } catch { } }
-        _restoreFile = tmp;
+        ReplaceRestoreFile(tmp);
         file.Settings.ApplyTo(Settings);
     }
 
@@ -248,8 +253,20 @@ public sealed class EngineService : IDisposable
     {
         string tmp = TempRackPath();
         File.Copy(path, tmp, overwrite: true);
-        if (_restoreFile is { } old) { try { File.Delete(old); } catch { } }
+        ReplaceRestoreFile(tmp);
+    }
+
+    /// <summary>復元するラックを差し替える（前の一時ファイルは消す）。null で取り消す。</summary>
+    private void ReplaceRestoreFile(string? tmp)
+    {
+        if (_restoreFile is { } old && old != tmp) TryDelete(old);
         _restoreFile = tmp;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private bool StartEngine()
@@ -269,11 +286,11 @@ public sealed class EngineService : IDisposable
             OscTcpPort = Settings.OscTcpPort,
             OscUdpPort = Settings.OscUdpPort,
             OscLocalOnly = !Settings.OscAllowRemote,
-            AudioDevice = string.IsNullOrEmpty(Settings.Device) ? null : Settings.Device,
+            AudioDevice = Settings.Device, // "" は既定のデバイス（Carla は前回の値を覚えているので、毎回渡す）
             BufferSize = Settings.BufferSize,
             SampleRate = Settings.SampleRate,
         };
-        string clientName = string.IsNullOrWhiteSpace(Settings.ClientName) ? "Chainlet" : Settings.ClientName;
+        string clientName = AppSettings.IsValidClientName(Settings.ClientName) ? Settings.ClientName : AppSettings.DefaultClientName;
         // サンプルレート「既定」のとき：Carla の既定 44100Hz は WASAPI 共有モードの 48000Hz 専用デバイスで失敗するため、
         // 48000 → 44100 の順に試す。
         int?[] rates = Settings.SampleRate is { } sr ? [sr] : [48000, 44100];
@@ -300,15 +317,56 @@ public sealed class EngineService : IDisposable
         return ok;
     }
 
+    /// <summary>復元の結果。Failed：ラックを読めなかった（壊れている・取り消した）。Missing：読み込めなかったプラグインの数。</summary>
+    private sealed record RestoreOutcome(bool Failed, int Missing);
+
+    /// <summary>
+    /// 復元するラックがあれば読み込む。結果は _lastRestore に残し、呼び出し元が ClearModified の後で ApplyRestoreOutcome に渡す。
+    /// Carla はプラグインが 1 つ読めないだけなら黙って飛ばすので、ファイルの Plugin 要素の数と比べる。
+    /// </summary>
     private void RestorePendingProject()
     {
         if (_restoreFile is null) return;
         string f = _restoreFile;
         _restoreFile = null;
-        if (File.Exists(f))
+        if (!File.Exists(f)) return;
+        int expected = RackXml.CountPlugins(f);
+        uint before = _engine.PluginCount;
+        bool ok = _engine.LoadProject(f);
+        int loaded = (int)_engine.PluginCount - (int)before;
+        _lastRestore = new RestoreOutcome(!ok, ok && expected > loaded ? expected - loaded : 0);
+        if (!ok)
         {
-            if (!_engine.LoadProject(f)) Raise("error", new { message = "プラグイン構成の復元に失敗: " + _engine.LastError });
-            try { File.Delete(f); } catch { }
+            AppLog.Error("ラックを復元できません: " + _engine.LastError);
+            Raise("error", new { message = "プラグイン構成の復元に失敗: " + _engine.LastError });
+        }
+        TryDelete(f);
+    }
+
+    /// <summary>
+    /// 直前の復元の結果を反映する（ClearModified の後に呼ぶ）。
+    /// 読めなかったら、空や途中のラックで元のファイルを上書きしないよう、保存先を外す。
+    /// 足りないプラグインがあれば、保存するとプロジェクトからも外れることを知らせ、未保存にする。
+    /// </summary>
+    private void ApplyRestoreOutcome()
+    {
+        var r = _lastRestore;
+        _lastRestore = null;
+        if (r is null) return;
+        if (r.Failed)
+        {
+            if (ProjectPath is not null)
+            {
+                AppLog.Info("ラックを復元できなかったので、保存先を外した: " + ProjectPath);
+                SetProject(null);
+            }
+            return;
+        }
+        if (r.Missing > 0)
+        {
+            MarkModified();
+            AppLog.Info($"読み込めなかったプラグイン: {r.Missing} 個");
+            Raise("error", new { message = $"{r.Missing} 個のプラグインを読み込めませんでした（ログの engine.log に理由があります）。このまま保存すると、プロジェクトからも外れます。" });
         }
     }
 
@@ -322,6 +380,7 @@ public sealed class EngineService : IDisposable
 
     public AppSettings SetAudioRouting(int inputLeft, int inputRight, int outputLeft, int outputRight)
     {
+        RequireStarted();
         if ((Settings.InputLeft, Settings.InputRight, Settings.OutputLeft, Settings.OutputRight) != (inputLeft, inputRight, outputLeft, outputRight))
             MarkModified();
         Settings.InputLeft = inputLeft;
@@ -361,6 +420,7 @@ public sealed class EngineService : IDisposable
         try { StopEngine(); } catch { }
         _engine.Dispose();
         _guard.Dispose();
+        ReplaceRestoreFile(null); // 復元しないまま終わる一時ラックを残さない
     }
 
     // ---- 定期処理・コールバック -----------------------------------------------------
@@ -369,16 +429,17 @@ public sealed class EngineService : IDisposable
     {
         if (_disposed) return;
         _engine.Idle();
+        DrainCallbacks();
         PollRackActive();
         Flush();
-        if (!_suppress) FlushLevels();
-        if (!_suppress) FlushRuntime();
+        FlushLevels();
+        FlushRuntime();
     }
 
     // 入力・出力の ON/OFF は OSC でも変わるので、エンジンの値を見て画面に知らせる
     private void PollRackActive()
     {
-        if (_suppress || !_engine.IsRunning) return;
+        if (!_engine.IsRunning) return;
         bool input = _engine.GetRackActive(true), output = _engine.GetRackActive(false);
         if (input == _inputActive && output == _outputActive) return;
         _inputActive = input;
@@ -450,7 +511,6 @@ public sealed class EngineService : IDisposable
 
     private void Flush()
     {
-        if (_suppress) return;
         if (_engineDirty) { _engineDirty = false; Raise("engineState", GetEngineState()); }
         if (_pluginsDirty)
         {
@@ -487,7 +547,13 @@ public sealed class EngineService : IDisposable
             _guard.Plugin(e.Value1, e.ValueString);
             return;
         }
-        _dispatcher.BeginInvoke(() => HandleCallback(e));
+        _callbacks.Enqueue(e);
+    }
+
+    /// <summary>溜まっている通知を処理する。Tick のほか、通知に頼る操作（プラグインの削除）の直後にも呼ぶ。</summary>
+    private void DrainCallbacks()
+    {
+        while (_callbacks.TryDequeue(out var e)) HandleCallback(e);
     }
 
     private void HandleCallback(EngineCallbackEventArgs e)
@@ -514,7 +580,7 @@ public sealed class EngineService : IDisposable
                 _dirtyPluginStates.Add(e.PluginId);
                 break;
             case EngineCallbackOpcode.Error:
-                if (!_suppress) Raise("error", new { message = e.ValueString ?? "" });
+                Raise("error", new { message = e.ValueString ?? "" });
                 break;
             case EngineCallbackOpcode.EngineStarted:
             case EngineCallbackOpcode.EngineStopped:
@@ -527,7 +593,7 @@ public sealed class EngineService : IDisposable
     // OSC で届いたもの、読み込み直後の通知、出力パラメータ（メーターなど）は数えない
     private void NoteEngineChange(EngineCallbackEventArgs e)
     {
-        if (Modified || e.FromOsc || _suppress || Environment.TickCount64 < _quietUntil) return;
+        if (Modified || e.FromOsc || Environment.TickCount64 < _quietUntil) return;
         if (e.Value1 >= 0)
         {
             if (e.PluginId >= _engine.PluginCount) return;
@@ -668,13 +734,14 @@ public sealed class EngineService : IDisposable
     public DeviceInfoDto? GetDeviceInfo(int driverIndex, string device)
     {
         var names = CarlaEngine.GetDriverNames();
-        bool asio = driverIndex >= 0 && driverIndex < names.Count && names[driverIndex] == AsioDriver;
+        if (driverIndex < 0 || driverIndex >= names.Count) throw new ArgumentException("存在しないドライバの番号: " + driverIndex);
+        bool asio = names[driverIndex] == AsioDriver;
         if (asio && AsioRunning)
             return _asioInfo.TryGetValue(device, out var cached) ? cached : null;
         DeviceInfoDto? info;
         using (_guard.Begin(LoadRecord.ProbeDevice))
         {
-            _guard.Engine(driverIndex >= 0 && driverIndex < names.Count ? names[driverIndex] : "?", device);
+            _guard.Engine(names[driverIndex], device);
             info = QueryDeviceInfo((uint)driverIndex, device);
         }
         if (asio) _asioInfo[device] = info;
@@ -717,6 +784,8 @@ public sealed class EngineService : IDisposable
 
     public EngineStateDto ApplyAudioSettings(AppSettings s)
     {
+        RequireStarted();
+        var previous = Settings.Clone(); // 適用の途中で失敗したら戻す（エンジンは前の設定のまま動いているため）
         var before = ProjectSettings.From(Settings);
         Settings.Driver = s.Driver;
         Settings.Device = s.Device;
@@ -726,9 +795,9 @@ public sealed class EngineService : IDisposable
         Settings.OscTcpPort = s.OscTcpPort;
         Settings.OscUdpPort = s.OscUdpPort;
         Settings.OscAllowRemote = s.OscAllowRemote;
-        Settings.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
+        Settings.ClientName = s.ClientName;
+        Settings.Normalize();
 
-        _suppress = true;
         try
         {
             using var guard = _guard.Begin(LoadRecord.ApplyAudio, ProjectPath);
@@ -736,20 +805,22 @@ public sealed class EngineService : IDisposable
             {
                 if (_engine.PluginCount > 0)
                 {
-                    string tmp = Path.Combine(Path.GetTempPath(), "carlahost-" + Guid.NewGuid().ToString("N") + ".carxp");
-                    if (_engine.SaveProject(tmp)) _restoreFile = tmp;
-                    else throw new InvalidOperationException("プラグイン構成を一時保存できませんでした: " + _engine.LastError);
+                    string tmp = TempRackPath();
+                    if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("プラグイン構成を一時保存できませんでした: " + _engine.LastError);
+                    ReplaceRestoreFile(tmp);
                 }
                 StopEngine();
             }
             StartEngine();
         }
-        finally
+        catch
         {
-            _suppress = false;
+            Settings = previous;
+            throw;
         }
         SaveSettings();
         if (before != ProjectSettings.From(Settings)) MarkModified(); // プロジェクトに入る設定が変わった
+        ApplyRestoreOutcome();
         _pluginsDirty = true;
         _engineDirty = false;
         var state = GetEngineState();
@@ -789,6 +860,8 @@ public sealed class EngineService : IDisposable
 
     private static string Vst3CachePath => Path.Combine(AppPaths.Local, "vst3-classes.json");
 
+    private static readonly JsonSerializerOptions ScanJson = new(JsonSerializerDefaults.Web);
+
     private sealed record ScanOutput(bool Ok, List<Vst3ClassEntry>? Classes, string? Error);
 
     /// <summary>VST3 の中身を別プロセス（--scan-vst3）で読む。プラグインのクラッシュや停止から本体を守るため。</summary>
@@ -823,7 +896,7 @@ public sealed class EngineService : IDisposable
             if (string.IsNullOrWhiteSpace(text)) return new Vst3ScanResult(false, new(), "出力がありません（終了コード " + proc.ExitCode + "）");
             try
             {
-                var o = JsonSerializer.Deserialize<ScanOutput>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                var o = JsonSerializer.Deserialize<ScanOutput>(text, ScanJson);
                 if (o is null) return new Vst3ScanResult(false, new(), "出力を解釈できません");
                 return new Vst3ScanResult(o.Ok, o.Classes ?? new(), o.Error);
             }
@@ -849,6 +922,15 @@ public sealed class EngineService : IDisposable
     {
         var dlg = new OpenFolderDialog { Title = "プラグインフォルダを選択" };
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
+    }
+
+    /// <summary>
+    /// 起動の途中（前回の終了への対応を聞くダイアログを出している間など）は、状態を変える要求を断る。
+    /// モーダルのダイアログの間も画面からの要求は処理されるため。
+    /// </summary>
+    private void RequireStarted()
+    {
+        if (_startPending) throw new InvalidOperationException("起動中です。起動が終わってから操作してください。");
     }
 
     private void RequireRunning()
@@ -909,7 +991,8 @@ public sealed class EngineService : IDisposable
     public List<PluginDto> RemovePlugin(int pluginId)
     {
         CheckPlugin(pluginId);
-        if (!_engine.RemovePlugin((uint)pluginId)) throw new InvalidOperationException("プラグインを削除できませんでした。");
+        if (!_engine.RemovePlugin((uint)pluginId)) throw new InvalidOperationException("プラグインを削除できませんでした: " + _engine.LastError);
+        DrainCallbacks(); // 削除の通知（画面を開いているプラグインの番号のずれ直し）を、応答を作る前に処理する
         MarkModified();
         _pluginsDirty = true;
         return GetPlugins();
@@ -921,26 +1004,34 @@ public sealed class EngineService : IDisposable
         int last = (int)_engine.PluginCount - 1;
         toIndex = Math.Clamp(toIndex, 0, last);
         int cur = pluginId;
-        while (cur != toIndex)
+        try
         {
-            int next = cur < toIndex ? cur + 1 : cur - 1;
-            if (!_engine.SwitchPlugins((uint)cur, (uint)next))
-                throw new InvalidOperationException("並べ替えに失敗しました: " + _engine.LastError);
-            // 表示中 UI の位置も入れ替える
-            bool a = _visibleUis.Contains((uint)cur), b = _visibleUis.Contains((uint)next);
-            _visibleUis.Remove((uint)cur); _visibleUis.Remove((uint)next);
-            if (a) _visibleUis.Add((uint)next);
-            if (b) _visibleUis.Add((uint)cur);
-            cur = next;
-            MarkModified();
+            while (cur != toIndex)
+            {
+                int next = cur < toIndex ? cur + 1 : cur - 1;
+                if (!_engine.SwitchPlugins((uint)cur, (uint)next))
+                    throw new InvalidOperationException("並べ替えに失敗しました: " + _engine.LastError);
+                // 表示中 UI の位置も入れ替える
+                bool a = _visibleUis.Contains((uint)cur), b = _visibleUis.Contains((uint)next);
+                _visibleUis.Remove((uint)cur); _visibleUis.Remove((uint)next);
+                if (a) _visibleUis.Add((uint)next);
+                if (b) _visibleUis.Add((uint)cur);
+                cur = next;
+            }
         }
-        _pluginsDirty = true;
+        finally
+        {
+            // 途中で失敗しても、そこまでの入れ替えを画面へ送る
+            if (cur != pluginId) MarkModified();
+            _pluginsDirty = true;
+        }
         return GetPlugins();
     }
 
     public string SetParameter(int pluginId, int paramId, float value)
     {
         CheckPlugin(pluginId);
+        RequireFinite(value);
         if (paramId < 0 || paramId >= _engine.GetParameterCount((uint)pluginId)) throw new ArgumentException("存在しないパラメータ ID: " + paramId);
         _engine.SetParameterValue((uint)pluginId, (uint)paramId, value);
         MarkModified();
@@ -949,9 +1040,29 @@ public sealed class EngineService : IDisposable
 
     public void SetActive(int pluginId, bool active) { CheckPlugin(pluginId); _engine.SetActive((uint)pluginId, active); MarkModified(); }
 
-    public void SetVolume(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetVolume((uint)pluginId, value); MarkModified(); }
+    /// <summary>音量の範囲（Carla の内部パラメータ。1.27 = 127 %）。</summary>
+    public const float MaxVolume = 1.27f;
 
-    public void SetDryWet(int pluginId, float value) { CheckPlugin(pluginId); _engine.SetDryWet((uint)pluginId, value); MarkModified(); }
+    public void SetVolume(int pluginId, float value)
+    {
+        CheckPlugin(pluginId);
+        RequireFinite(value);
+        _engine.SetVolume((uint)pluginId, Math.Clamp(value, 0f, MaxVolume));
+        MarkModified();
+    }
+
+    public void SetDryWet(int pluginId, float value)
+    {
+        CheckPlugin(pluginId);
+        RequireFinite(value);
+        _engine.SetDryWet((uint)pluginId, Math.Clamp(value, 0f, 1f));
+        MarkModified();
+    }
+
+    private static void RequireFinite(float value)
+    {
+        if (!float.IsFinite(value)) throw new ArgumentException("値が数ではありません。");
+    }
 
     public void ShowPluginUi(int pluginId, bool show)
     {
@@ -968,7 +1079,11 @@ public sealed class EngineService : IDisposable
 
     public string? SaveProject(bool saveAs)
     {
-        RequireRunning();
+        RequireStarted();
+        // エンジンが止まっていても（デバイスを開けなかった後）、復元を待っているラックがあればそれを保存する。
+        // 保存できないと、閉じるときに未保存の変更が失われるため
+        string? pending = _engine.IsRunning ? null : _restoreFile;
+        if (pending is null) RequireRunning();
         string? path = ProjectPath;
         // 保存は常に .chainlet（設定も入る）。.carxp を開いている場合は保存先を選び直す
         if (saveAs || string.IsNullOrEmpty(path) || !ProjectFile.HasExtension(path))
@@ -987,16 +1102,23 @@ public sealed class EngineService : IDisposable
             if (dlg.ShowDialog() != true) return null;
             path = dlg.FileName;
         }
-        // エンジンはファイルにしか保存できないので、一時ファイルに書かせて中身を取り込む
-        string tmp = TempRackPath();
-        try
+        if (pending is not null)
         {
-            if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("保存に失敗しました: " + _engine.LastError);
-            ProjectFile.Save(path, new ProjectFile { Settings = ProjectSettings.From(Settings), Rack = File.ReadAllText(tmp) });
+            ProjectFile.Save(path, new ProjectFile { Settings = ProjectSettings.From(Settings), Rack = File.ReadAllText(pending) });
         }
-        finally
+        else
         {
-            try { File.Delete(tmp); } catch { }
+            // エンジンはファイルにしか保存できないので、一時ファイルに書かせて中身を取り込む
+            string tmp = TempRackPath();
+            try
+            {
+                if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("保存に失敗しました: " + _engine.LastError);
+                ProjectFile.Save(path, new ProjectFile { Settings = ProjectSettings.From(Settings), Rack = File.ReadAllText(tmp) });
+            }
+            finally
+            {
+                TryDelete(tmp);
+            }
         }
         SetProject(path);
         ClearModified();
@@ -1013,32 +1135,25 @@ public sealed class EngineService : IDisposable
         };
         if (dlg.ShowDialog() != true) return null;
         string path = dlg.FileName;
+        RequireStarted();
         using var guard = _guard.Begin(LoadRecord.OpenProject, path);
 
         if (ProjectFile.HasExtension(path))
         {
             var before = ProjectSettings.From(Settings);
             PrepareChainletProject(path); // 読めなければここで例外。今のラックと設定は変わらない
-            _suppress = true;
-            try
+            if (_engine.IsRunning && before.SameEngineSettings(ProjectSettings.From(Settings)))
             {
-                if (_engine.IsRunning && before.SameEngineSettings(ProjectSettings.From(Settings)))
-                {
-                    _engine.RemoveAllPlugins();
-                    RestorePendingProject();
-                    ApplyRouting();
-                }
-                else
-                {
-                    // ドライバや OSC の設定が違うので、プロジェクトの設定で起動し直す。
-                    // 起動できなかった場合、ラックは次にオーディオ設定を適用して起動できた時点で復元される
-                    StopEngine();
-                    StartEngine();
-                }
+                _engine.RemoveAllPlugins();
+                RestorePendingProject();
+                ApplyRouting();
             }
-            finally
+            else
             {
-                _suppress = false;
+                // ドライバや OSC の設定が違うので、プロジェクトの設定で起動し直す。
+                // 起動できなかった場合、ラックは次にオーディオ設定を適用して起動できた時点で復元される
+                StopEngine();
+                StartEngine();
             }
         }
         else
@@ -1049,13 +1164,22 @@ public sealed class EngineService : IDisposable
             _engine.RemoveAllPlugins();
             _visibleUis.Clear();
             _pluginsDirty = true;
-            if (!_engine.LoadProject(path)) throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
+            if (!_engine.LoadProject(path))
+            {
+                // ラックはもう空にしてあるので、前のプロジェクトのパスを残すと、保存で空のラックを上書きしてしまう
+                SetProject(null);
+                ClearModified();
+                throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
+            }
+            // 読めなかったプラグインは Carla が黙って飛ばすので、数を比べて知らせる（ApplyRestoreOutcome）
+            _lastRestore = new RestoreOutcome(false, Math.Max(0, RackXml.CountPlugins(path) - (int)_engine.PluginCount));
             ApplyRouting(); // プロジェクトが保存済みの接続を復元するので、つなぎ直す
         }
         _visibleUis.Clear();
         SetProject(path);
         ClearModified();
         AppLog.Info("プロジェクトを開いた: " + path);
+        ApplyRestoreOutcome();
         _pluginsDirty = true;
         return new { engine = GetEngineState(), plugins = GetPlugins(), settings = Settings };
     }

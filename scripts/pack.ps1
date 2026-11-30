@@ -1,3 +1,4 @@
+#Requires -Version 7
 # インストーラー（Velopack）を作る。出力は build/releases/。
 #   ./scripts/pack.ps1               # エンジンとアプリをビルドしてから梱包
 #   ./scripts/pack.ps1 -SkipBuild    # エンジン DLL はビルド済みのものを使う

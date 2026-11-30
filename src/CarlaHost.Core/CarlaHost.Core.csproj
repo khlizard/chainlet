@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- WPF / ネイティブに依存しない純粋ロジック（設定の保存・読み込み、プラグインファイル走査） -->
+  <!-- WPF / ネイティブに依存しないロジック（設定・プロジェクト・ファイルの読み書き、プラグインファイル走査と VST3 の一覧、ログ、移動の許可） -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>CarlaHost.Core</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CarlaHost.Tests" />
+  </ItemGroup>
 
 </Project>

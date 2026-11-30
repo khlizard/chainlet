@@ -48,8 +48,17 @@ public sealed record ProjectSettings
         s.OscEnabled = OscEnabled;
         s.OscTcpPort = OscTcpPort;
         s.OscUdpPort = OscUdpPort;
-        s.ClientName = string.IsNullOrWhiteSpace(ClientName) ? "Chainlet" : ClientName;
+        s.ClientName = ClientName;
+        s.Normalize(); // 他の PC や古い版のプロジェクトの値も、使える範囲に直す
     }
+
+    /// <summary>null を空文字・既定値に直したもの（読み込んだ直後に使う。null と "" の違いで、起動し直さなくてよいのに起動し直さないように）。</summary>
+    public ProjectSettings Normalized() => this with
+    {
+        Driver = Driver ?? "",
+        Device = Device ?? "",
+        ClientName = AppSettings.IsValidClientName(ClientName?.Trim()) ? ClientName!.Trim() : AppSettings.DefaultClientName,
+    };
 
     /// <summary>エンジンの起動に使う項目（入出力チャンネル以外）が同じか。同じなら起動し直さずに切り替えられる。</summary>
     public bool SameEngineSettings(ProjectSettings other) =>
@@ -93,7 +102,7 @@ public sealed class ProjectFile
             throw new InvalidDataException($"新しい版の Chainlet で保存されたプロジェクトです（形式の版 {f.Version}）。");
         if (string.IsNullOrWhiteSpace(f.Rack))
             throw new InvalidDataException("プロジェクトにラックの内容がありません。");
-        f.Settings ??= new();
+        f.Settings = (f.Settings ?? new()).Normalized();
         return f;
     }
 

@@ -45,39 +45,33 @@ public static unsafe class Vst3ClassReader
         nint factory = ((delegate* unmanaged<nint>)getFactory)();
         if (factory == 0) throw new InvalidOperationException("Not a VST3 plugin");
 
+        // ExitDll / NativeLibrary.Free は呼ばない（使い捨てプロセス前提。アンロードでクラッシュするプラグインがある）
+        nint* vtbl = *(nint**)factory;
+        var release = (delegate* unmanaged<nint, int>)vtbl[2];
+        var getFactoryInfo = (delegate* unmanaged<nint, PFactoryInfo*, int>)vtbl[3];
+        var countClasses = (delegate* unmanaged<nint, int>)vtbl[4];
+        var getClassInfo = (delegate* unmanaged<nint, int, PClassInfo*, int>)vtbl[5];
+
         try
         {
-            nint* vtbl = *(nint**)factory;
-            var release = (delegate* unmanaged<nint, int>)vtbl[2];
-            var getFactoryInfo = (delegate* unmanaged<nint, PFactoryInfo*, int>)vtbl[3];
-            var countClasses = (delegate* unmanaged<nint, int>)vtbl[4];
-            var getClassInfo = (delegate* unmanaged<nint, int, PClassInfo*, int>)vtbl[5];
+            string vendor = "";
+            PFactoryInfo fi = default;
+            if (getFactoryInfo(factory, &fi) == 0) vendor = Utf8(fi.Vendor, 64).Trim();
 
-            try
+            var list = new List<Vst3ClassInfo>();
+            int n = countClasses(factory);
+            for (int i = 0; i < n; i++)
             {
-                string vendor = "";
-                PFactoryInfo fi = default;
-                if (getFactoryInfo(factory, &fi) == 0) vendor = Utf8(fi.Vendor, 64).Trim();
-
-                var list = new List<Vst3ClassInfo>();
-                int n = countClasses(factory);
-                for (int i = 0; i < n; i++)
-                {
-                    PClassInfo ci = default;
-                    if (getClassInfo(factory, i, &ci) != 0) continue;
-                    if (Utf8(ci.Category, 32) != "Audio Module Class") continue;
-                    list.Add(new Vst3ClassInfo(Utf8(ci.Name, 64), FormatClassId(new ReadOnlySpan<byte>(ci.Cid, 16)), vendor));
-                }
-                return list;
+                PClassInfo ci = default;
+                if (getClassInfo(factory, i, &ci) != 0) continue;
+                if (Utf8(ci.Category, 32) != "Audio Module Class") continue;
+                list.Add(new Vst3ClassInfo(Utf8(ci.Name, 64).Trim(), FormatClassId(new ReadOnlySpan<byte>(ci.Cid, 16)), vendor));
             }
-            finally
-            {
-                release(factory);
-            }
+            return list;
         }
         finally
         {
-            // ExitDll / NativeLibrary.Free は呼ばない（使い捨てプロセス前提。アンロードでクラッシュするプラグインがある）
+            release(factory);
         }
     }
 

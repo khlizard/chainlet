@@ -303,6 +303,66 @@ public class EngineTests
         }
     }
 
+    [Fact]
+    public void StartOptionValues_PassDefaultsExplicitly()
+    {
+        // Carla は前回渡したデバイス名・バッファサイズを覚えているので、「既定」も値として渡し直す
+        var values = CarlaEngine.StartOptionValues(new EngineStartOptions()).ToList();
+        Assert.Contains((EngineOption.AudioDevice, 0, (string?)""), values);
+        Assert.Contains((EngineOption.AudioBufferSize, CarlaEngine.DefaultBufferSize, (string?)null), values);
+        Assert.DoesNotContain(values, v => v.Option == EngineOption.AudioSampleRate);
+
+        var chosen = CarlaEngine.StartOptionValues(new EngineStartOptions { AudioDevice = "Speakers", BufferSize = 256, SampleRate = 48000 }).ToList();
+        Assert.Contains((EngineOption.AudioDevice, 0, (string?)"Speakers"), chosen);
+        Assert.Contains((EngineOption.AudioBufferSize, 256, (string?)null), chosen);
+        Assert.Contains((EngineOption.AudioSampleRate, 48000, (string?)null), chosen);
+    }
+
+    [Fact]
+    public void Start_DefaultBufferSize_ResetsAfterExplicitValue()
+    {
+        using var engine = new CarlaEngine();
+        Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions { BufferSize = 256 }), engine.LastError);
+        Assert.Equal(256u, engine.BufferSize);
+        Assert.True(engine.Stop(), engine.LastError);
+
+        Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
+        Assert.Equal((uint)CarlaEngine.DefaultBufferSize, engine.BufferSize);
+        Assert.True(engine.Stop(), engine.LastError);
+    }
+
+    [Fact]
+    public void Project_Load_SkipsMissingPluginButSucceeds()
+    {
+        // Carla は読めないプラグインを黙って飛ばし、成功を返す（EngineService は Plugin 要素の数と比べて知らせる）
+        string path = Path.Combine(Path.GetTempPath(), $"carlahost-test-{Guid.NewGuid():N}.carxp");
+        try
+        {
+            using var engine = StartDummy();
+            Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+            Assert.True(engine.AddInternalPlugin("audiogain_s"), engine.LastError);
+            Assert.True(engine.SaveProject(path), engine.LastError);
+            Assert.Equal(2, CarlaHost.Core.RackXml.CountPlugins(path));
+
+            // 2 つ目を、存在しない VST3 に書き換える
+            var doc = System.Xml.Linq.XDocument.Load(path);
+            var info = doc.Root!.Elements("Plugin").Last().Element("Info")!;
+            info.SetElementValue("Type", "VST3");
+            info.SetElementValue("Binary", @"C:\no\such\plugin.vst3");
+            info.SetElementValue("Label", "");
+            doc.Save(path);
+
+            Assert.True(engine.RemoveAllPlugins(), engine.LastError);
+            Assert.True(engine.LoadProject(path), engine.LastError);
+            Assert.Equal(1u, engine.PluginCount);
+            Assert.Equal(2, CarlaHost.Core.RackXml.CountPlugins(path));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static List<(uint, uint, uint, uint)> AudioConnections(CarlaEngine e)
         => e.GetRackConnections()
             .Where(c => (c.GroupA == 1 && c.PortA <= 4) || (c.GroupB == 1 && c.PortB <= 4))
@@ -596,9 +656,8 @@ public class EngineTests
 
         Assert.True(engine.Start("Dummy", ClientName, new EngineStartOptions()), engine.LastError);
         Thread.Sleep(100);
-        var (load, xruns) = engine.GetRuntimeInfo();
+        var (load, _) = engine.GetRuntimeInfo();
         Assert.InRange(load, 0f, 100f);
-        Assert.InRange(xruns, 0u, uint.MaxValue);
         engine.ClearXruns();
         Assert.Equal(0u, engine.GetRuntimeInfo().Xruns);
 

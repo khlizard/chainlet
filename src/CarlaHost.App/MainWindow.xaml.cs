@@ -176,7 +176,7 @@ public partial class MainWindow : Window
             _service = new EngineService(Dispatcher);
             _service.ThemeChanged += OnThemeChanged;
             StateChanged += (_, _) => { if (_service is { } sv) sv.UiVisible = WindowState != WindowState.Minimized; };
-            _bridge = new Bridge(_service, WebView);
+            _bridge = new Bridge(_service);
         }
         catch (Exception ex)
         {

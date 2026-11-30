@@ -29,6 +29,9 @@ public sealed class CarlaEngine : IDisposable
     /// </summary>
     public event EventHandler<EngineCallbackEventArgs>? Callback;
 
+    /// <summary>コールバックの処理中に例外が出たとき（ネイティブへは伝えずに捨てる）。ログに書くために使う。</summary>
+    public static event Action<Exception>? CallbackFailed;
+
     public CarlaEngine()
     {
         _handle = CarlaNative.carla_standalone_host_init();
@@ -109,28 +112,39 @@ public sealed class CarlaEngine : IDisposable
     /// <summary>オプションを（init 前に）設定してからエンジンを起動する。失敗時は LastError を参照。</summary>
     public bool Start(string driverName, string clientName, EngineStartOptions? options = null)
     {
-        options ??= new EngineStartOptions();
-        SetOption(EngineOption.ProcessMode, (int)options.ProcessMode);
-        if (options.AudioDevice is { } dev) SetOption(EngineOption.AudioDevice, 0, dev);
-        if (options.BufferSize is { } bs) SetOption(EngineOption.AudioBufferSize, bs);
-        if (options.SampleRate is { } sr) SetOption(EngineOption.AudioSampleRate, sr);
-        SetOption(EngineOption.OscEnabled, options.OscEnabled ? 1 : 0);
-        SetOption(EngineOption.OscLocalOnly, options.OscLocalOnly ? 1 : 0);
+        foreach (var (option, value, text) in StartOptionValues(options ?? new EngineStartOptions()))
+            SetOption(option, value, text);
+        ClearPatchbayState();
+        bool ok = Check(CarlaNative.carla_engine_init(_handle, driverName, clientName));
+        if (ok) LastError = null;
+        return ok;
+    }
+
+    /// <summary>Carla の既定のバッファサイズ（CarlaEngineData.cpp の EngineOptions）。</summary>
+    public const int DefaultBufferSize = 512;
+
+    /// <summary>
+    /// 起動前に渡すオプションの一覧。Carla は前回渡した値を覚えている（エンジンを作り直しても残る）ので、
+    /// 「既定」のデバイスとバッファも値として渡し直す。デバイスの "" は既定のデバイス。
+    /// </summary>
+    public static IEnumerable<(EngineOption Option, int Value, string? Text)> StartOptionValues(EngineStartOptions options)
+    {
+        yield return (EngineOption.ProcessMode, (int)options.ProcessMode, null);
+        yield return (EngineOption.AudioDevice, 0, options.AudioDevice ?? "");
+        yield return (EngineOption.AudioBufferSize, options.BufferSize ?? DefaultBufferSize, null);
+        if (options.SampleRate is { } sr) yield return (EngineOption.AudioSampleRate, sr, null);
+        yield return (EngineOption.OscEnabled, options.OscEnabled ? 1 : 0, null);
+        yield return (EngineOption.OscLocalOnly, options.OscLocalOnly ? 1 : 0, null);
         if (options.OscEnabled)
         {
-            SetOption(EngineOption.OscPortTcp, options.OscTcpPort);
-            SetOption(EngineOption.OscPortUdp, options.OscUdpPort);
+            yield return (EngineOption.OscPortTcp, options.OscTcpPort, null);
+            yield return (EngineOption.OscPortUdp, options.OscUdpPort, null);
         }
-        ClearPatchbayState();
-        bool ok = CarlaNative.carla_engine_init(_handle, driverName, clientName);
-        LastError = ok ? null : NullableStr(CarlaNative.carla_get_last_error(_handle)) ?? "不明なエラー";
-        return ok;
     }
 
     public bool Stop()
     {
-        bool ok = CarlaNative.carla_engine_close(_handle);
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
+        bool ok = Check(CarlaNative.carla_engine_close(_handle));
         ClearPatchbayState();
         return ok;
     }
@@ -316,15 +330,13 @@ public sealed class CarlaEngine : IDisposable
 
     public bool AddPlugin(PluginType type, string filename, string? name = null, string? label = null, long uniqueId = 0)
     {
-        bool ok = CarlaNative.carla_add_plugin(_handle, (int)BinaryType.Native, (int)type,
-            filename, name, label, uniqueId, 0, PluginOptions.Null);
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
-        return ok;
+        return Check(CarlaNative.carla_add_plugin(_handle, (int)BinaryType.Native, (int)type,
+            filename, name, label, uniqueId, 0, PluginOptions.Null));
     }
 
-    public bool RemovePlugin(uint pluginId) => CarlaNative.carla_remove_plugin(_handle, pluginId);
+    public bool RemovePlugin(uint pluginId) => Check(CarlaNative.carla_remove_plugin(_handle, pluginId));
 
-    public bool RemoveAllPlugins() => CarlaNative.carla_remove_all_plugins(_handle);
+    public bool RemoveAllPlugins() => Check(CarlaNative.carla_remove_all_plugins(_handle));
 
     public PluginInfo? GetPluginInfo(uint pluginId)
     {
@@ -376,9 +388,7 @@ public sealed class CarlaEngine : IDisposable
     /// <summary>2 つのプラグインの位置を入れ替える（ContinuousRack / Patchbay 用）。</summary>
     public bool SwitchPlugins(uint pluginIdA, uint pluginIdB)
     {
-        bool ok = CarlaNative.carla_switch_plugins(_handle, pluginIdA, pluginIdB);
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
-        return ok;
+        return Check(CarlaNative.carla_switch_plugins(_handle, pluginIdA, pluginIdB));
     }
 
     /// <summary>Stop() の前に呼ぶ。</summary>
@@ -399,16 +409,12 @@ public sealed class CarlaEngine : IDisposable
 
     public bool SaveProject(string filename)
     {
-        bool ok = CarlaNative.carla_save_project(_handle, filename);
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
-        return ok;
+        return Check(CarlaNative.carla_save_project(_handle, filename));
     }
 
     public bool LoadProject(string filename)
     {
-        bool ok = CarlaNative.carla_load_project(_handle, filename);
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle));
-        return ok;
+        return Check(CarlaNative.carla_load_project(_handle, filename));
     }
 
     // ---- 内部 -----------------------------------------------------------------------
@@ -429,9 +435,10 @@ public sealed class CarlaEngine : IDisposable
             engine.Callback?.Invoke(engine, new EngineCallbackEventArgs(
                 (EngineCallbackOpcode)action, pluginId, v1, v2, v3, valuef, text, fromOsc));
         }
-        catch
+        catch (Exception ex)
         {
-            // ネイティブへ例外を伝播させない
+            // ネイティブへ例外を伝播させない。知らせる先の例外も捨てる
+            try { CallbackFailed?.Invoke(ex); } catch { }
         }
     }
 

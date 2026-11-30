@@ -102,7 +102,8 @@ public class CoreTests : IDisposable
     {
         string path = Path.Combine(_dir, "settings.json");
         File.WriteAllText(path, content);
-        var first = SettingsStore.Open(path);
+        var now = new DateTime(2026, 11, 30, 12, 0, 0);
+        var first = SettingsStore.Open(path, now);
         Assert.True(first.Writable);
         Assert.NotNull(first.BackupPath);
         Assert.False(File.Exists(path));
@@ -112,9 +113,9 @@ public class CoreTests : IDisposable
 
         // 同じ秒に続けて壊れていても、前の退避を上書きしない
         File.WriteAllText(path, "second");
-        var second = SettingsStore.Open(path);
+        var second = SettingsStore.Open(path, now);
         Assert.NotNull(second.BackupPath);
-        Assert.NotEqual(first.BackupPath, second.BackupPath);
+        Assert.EndsWith("settings.20261130-120000-2.bad.json", second.BackupPath);
         Assert.Equal(content, File.ReadAllText(first.BackupPath!));
         Assert.Equal("second", File.ReadAllText(second.BackupPath!));
     }
@@ -374,5 +375,240 @@ public class CoreTests : IDisposable
         string before = File.ReadAllText(path);
         Assert.False(RackXml.RemovePlugin(path, 5, "Z"));
         Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void RackXml_RemovePlugin_KeepsUtf8DeclarationAndDoctype()
+    {
+        string path = WriteRack("A", "日本語");
+        Assert.True(RackXml.RemovePlugin(path, 0, "A"));
+        string text = File.ReadAllText(path);
+        Assert.Contains("encoding=\"utf-8\"", text);
+        Assert.Contains("<!DOCTYPE CARLA-PROJECT", text);
+        Assert.Equal(["日本語"], RackNames(path));
+    }
+
+    [Fact]
+    public void RackXml_CountPlugins()
+    {
+        Assert.Equal(3, RackXml.CountPlugins(WriteRack("A", "B", "C")));
+        Assert.Equal(0, RackXml.CountPlugins(Path.Combine(_dir, "missing.carxp")));
+        string broken = Path.Combine(_dir, "broken.carxp");
+        File.WriteAllText(broken, "<not xml");
+        Assert.Equal(0, RackXml.CountPlugins(broken));
+    }
+
+    // ---- 値の範囲 -------------------------------------------------------------------
+
+    [Fact]
+    public void Settings_Normalize_FixesOutOfRangeValuesAndNulls()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """
+            { "driver": null, "device": null, "sampleRate": 100, "bufferSize": 99999,
+              "oscTcpPort": 70000, "oscUdpPort": -5, "clientName": "a/b",
+              "pluginFolders": ["C:\\x", null, "c:\\X", " "],
+              "inputLeft": -3, "outputRight": 4, "theme": "x" }
+            """);
+        var s = SettingsStore.Load(path);
+        Assert.Equal("", s.Driver);
+        Assert.Equal("", s.Device);
+        Assert.Null(s.SampleRate);
+        Assert.Null(s.BufferSize);
+        Assert.Equal(AppSettings.DefaultOscPort, s.OscTcpPort);
+        Assert.Equal(AppSettings.DefaultOscPort, s.OscUdpPort);
+        Assert.Equal(AppSettings.DefaultClientName, s.ClientName);
+        Assert.Equal(["C:\\x"], s.PluginFolders);
+        Assert.Equal(0, s.InputLeft);
+        Assert.Equal(4, s.OutputRight);
+        Assert.Equal("auto", s.Theme);
+    }
+
+    [Fact]
+    public void Settings_Normalize_KeepsValidValues()
+    {
+        var s = new AppSettings { SampleRate = 48000, BufferSize = 64, OscTcpPort = 0, OscUdpPort = 9000, ClientName = "Rack_1-a" };
+        s.Normalize();
+        Assert.Equal(48000, s.SampleRate);
+        Assert.Equal(64, s.BufferSize);
+        Assert.Equal(0, s.OscTcpPort); // 0 は空いている番号を使う
+        Assert.Equal(9000, s.OscUdpPort);
+        Assert.Equal("Rack_1-a", s.ClientName);
+    }
+
+    [Fact]
+    public void Settings_Clone_IsIndependent()
+    {
+        var s = new AppSettings { Driver = "ASIO", PluginFolders = ["C:\\a"] };
+        var c = s.Clone();
+        c.Driver = "WASAPI";
+        c.PluginFolders.Add("C:\\b");
+        Assert.Equal("ASIO", s.Driver);
+        Assert.Equal(["C:\\a"], s.PluginFolders);
+    }
+
+    [Fact]
+    public void ProjectFile_Load_NormalizesNullsAndRanges()
+    {
+        string path = Path.Combine(_dir, "p.chainlet");
+        File.WriteAllText(path, """
+            { "format": "chainlet-project", "version": 1, "rack": "<x/>",
+              "settings": { "driver": null, "device": null, "clientName": null, "oscTcpPort": 99999 } }
+            """);
+        var f = ProjectFile.Load(path);
+        Assert.Equal("", f.Settings.Driver);
+        Assert.Equal("", f.Settings.Device);
+        Assert.Equal(AppSettings.DefaultClientName, f.Settings.ClientName);
+        Assert.True(f.Settings.SameEngineSettings(new ProjectSettings { OscTcpPort = 99999 }));
+
+        var s = new AppSettings();
+        f.Settings.ApplyTo(s);
+        Assert.Equal(AppSettings.DefaultOscPort, s.OscTcpPort);
+
+        File.WriteAllText(path, """{ "format": "chainlet-project", "version": 1, "rack": "<x/>", "settings": null }""");
+        Assert.Equal(AppSettings.DefaultClientName, ProjectFile.Load(path).Settings.ClientName);
+    }
+
+    // ---- VST3 キャッシュ・走査 ------------------------------------------------------
+
+    [Fact]
+    public void Vst3ClassCache_Load_DropsBrokenEntries()
+    {
+        string plugin = Path.Combine(_dir, "P.vst3");
+        File.WriteAllText(plugin, "x");
+        var (ticks, length) = Vst3ClassCache.Stamp(plugin);
+        string cacheFile = Path.Combine(_dir, "cache.json");
+        string key = System.Text.Json.JsonSerializer.Serialize(plugin);
+        File.WriteAllText(cacheFile, $$"""
+            { "entries": {
+                "": { "ticks": 1, "length": 1, "ok": true, "classes": [] },
+                "other": null,
+                {{key}}: { "ticks": {{ticks}}, "length": {{length}}, "ok": true,
+                           "classes": [ null, { "name": null, "classId": "1" }, { "name": "X", "classId": "2", "vendor": null } ] } } }
+            """);
+        var cache = Vst3ClassCache.Load(cacheFile);
+        var hit = cache.TryGet(plugin);
+        Assert.NotNull(hit);
+        var c = Assert.Single(hit.Classes);
+        Assert.Equal(("X", "2", ""), (c.Name, c.ClassId, c.Vendor));
+    }
+
+    [Fact]
+    public void Scanner_DuplicateRootsAreScannedOnce()
+    {
+        string root = Path.Combine(_dir, "plugins");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "Synth.clap"), "");
+        var r = PluginFileScanner.Scan([root, root + "\\", root.ToUpperInvariant(), root.Replace('\\', '/')]);
+        Assert.Single(r);
+    }
+
+    [Fact]
+    public void Scanner_JunctionLoop_Terminates()
+    {
+        string root = Path.Combine(_dir, "loop");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "Synth.clap"), "");
+        string link = Path.Combine(root, "back");
+        CreateJunction(link, root);
+        try
+        {
+            var r = PluginFileScanner.Scan([root]);
+            Assert.Single(r);
+        }
+        finally
+        {
+            Directory.Delete(link); // リンクだけを外す（リンク先は消さない）
+        }
+    }
+
+    [Fact]
+    public void Scanner_FollowsJunctionToOtherFolder()
+    {
+        string real = Path.Combine(_dir, "real");
+        Directory.CreateDirectory(real);
+        File.WriteAllText(Path.Combine(real, "Fx.clap"), "");
+        string root = Path.Combine(_dir, "root");
+        Directory.CreateDirectory(root);
+        string link = Path.Combine(root, "linked");
+        CreateJunction(link, real);
+        try
+        {
+            var r = PluginFileScanner.Scan([root]);
+            Assert.Equal(Path.Combine(link, "Fx.clap"), Assert.Single(r).Path);
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    private static void CreateJunction(string link, string target)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (var a in new[] { "/d", "/c", "mklink", "/J", link, target }) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0 && Directory.Exists(link), "ジャンクションを作れませんでした");
+    }
+
+    // ---- AtomicFile・AppPaths ------------------------------------------------------
+
+    [Fact]
+    public void AtomicFile_ReadOnlyTarget_FailsAtOnceAndKeepsFile()
+    {
+        string path = Path.Combine(_dir, "ro.json");
+        File.WriteAllText(path, "old");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Throws<UnauthorizedAccessException>(() => AtomicFile.WriteAllText(path, "new"));
+            Assert.True(sw.ElapsedMilliseconds < 500, $"{sw.ElapsedMilliseconds} ms 待った");
+            Assert.Equal("old", File.ReadAllText(path));
+            Assert.Equal([path], Directory.GetFiles(_dir));
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void AtomicFile_DirectoryTarget_Throws()
+    {
+        string path = Path.Combine(_dir, "folder.json");
+        Directory.CreateDirectory(path);
+        Assert.Throws<IOException>(() => AtomicFile.WriteAllText(path, "x"));
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
+    [Fact]
+    public void AtomicFile_KeepsHiddenAttribute()
+    {
+        string path = Path.Combine(_dir, "hidden.json");
+        File.WriteAllText(path, "old");
+        File.SetAttributes(path, FileAttributes.Hidden);
+        AtomicFile.WriteAllText(path, "new");
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.Hidden));
+    }
+
+    [Fact]
+    public void AppPaths_MoveFails_UsesOldFolderThisTime()
+    {
+        string root = Path.Combine(_dir, "locked");
+        string old = Path.Combine(root, AppPaths.OldAppName);
+        Directory.CreateDirectory(old);
+        string file = Path.Combine(old, "settings.json");
+        File.WriteAllText(file, "{}");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            // 中のファイルを使用中だとフォルダの名前を変えられない。設定を失わないよう、その回は旧フォルダを使う
+            Assert.Equal(old, AppPaths.Resolve(root));
+            Assert.False(Directory.Exists(Path.Combine(root, AppPaths.AppName)));
+        }
+        Assert.Equal(Path.Combine(root, AppPaths.AppName), AppPaths.Resolve(root));
     }
 }

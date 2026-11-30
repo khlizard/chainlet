@@ -80,6 +80,7 @@ public static class Program
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             AppLog.Error("未処理の例外", e.ExceptionObject as Exception);
+        CarlaEngine.CallbackFailed += ex => AppLog.Error("エンジンの通知の処理で例外", ex);
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             AppLog.Error("未処理の例外（タスク）", e.Exception);

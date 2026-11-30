@@ -15,9 +15,6 @@ public static class AppLog
     private static readonly object Gate = new();
     private static string? _path;
 
-    /// <summary>ログフォルダ（Init の後に有効）。</summary>
-    public static string? Directory { get; private set; }
-
     /// <summary>フォルダを作り、大きくなったログを回す。以降の Info / Error が dir\chainlet.log に書かれる。</summary>
     public static void Init(string dir)
     {
@@ -26,7 +23,6 @@ public static class AppLog
             try
             {
                 System.IO.Directory.CreateDirectory(dir);
-                Directory = dir;
                 _path = Path.Combine(dir, "chainlet.log");
                 Rotate(_path);
             }

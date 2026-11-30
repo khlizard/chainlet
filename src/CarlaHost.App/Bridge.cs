@@ -1,7 +1,7 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CarlaHost.Core;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 
 namespace CarlaHost.App;
 
@@ -13,7 +13,7 @@ public sealed class Bridge
     private readonly EngineService _service;
     private CoreWebView2? _core;
 
-    public Bridge(EngineService service, WebView2 view)
+    public Bridge(EngineService service)
     {
         _service = service;
         _service.EventRaised += OnEvent;
@@ -77,13 +77,13 @@ public sealed class Bridge
                 {
                     Driver = Str(a, "driver"),
                     Device = Str(a, "device"),
-                    SampleRate = NullableInt(a, "sampleRate"),
-                    BufferSize = NullableInt(a, "bufferSize"),
+                    SampleRate = InRange(NullableInt(a, "sampleRate"), AppSettings.MinSampleRate, AppSettings.MaxSampleRate, "サンプルレート"),
+                    BufferSize = InRange(NullableInt(a, "bufferSize"), AppSettings.MinBufferSize, AppSettings.MaxBufferSize, "バッファサイズ"),
                     OscEnabled = Bool(a, "oscEnabled"),
-                    OscTcpPort = Int(a, "oscTcpPort"),
-                    OscUdpPort = Int(a, "oscUdpPort"),
+                    OscTcpPort = Port(a, "oscTcpPort"),
+                    OscUdpPort = Port(a, "oscUdpPort"),
                     OscAllowRemote = Bool(a, "oscAllowRemote"),
-                    ClientName = Str(a, "clientName"),
+                    ClientName = ClientName(Str(a, "clientName")),
                 });
             case "setAudioRouting":
                 return _service.SetAudioRouting(NonNegInt(a, "inputLeft"), NonNegInt(a, "inputRight"),
@@ -127,7 +127,34 @@ public sealed class Bridge
         if (v < 0) throw new ArgumentException("0 以上を指定してください: " + n);
         return v;
     }
-    private static float Float(JsonElement a, string n) => (float)Prop(a, n).GetDouble();
+    private static float Float(JsonElement a, string n)
+    {
+        float v = (float)Prop(a, n).GetDouble();
+        if (!float.IsFinite(v)) throw new ArgumentException("値が大きすぎます: " + n);
+        return v;
+    }
+
+    private static int Port(JsonElement a, string n)
+    {
+        int v = Int(a, n);
+        if (v is < 0 or > 65535) throw new ArgumentException("OSC のポートは 0〜65535 で指定してください（0 は空いている番号を使う）");
+        return v;
+    }
+
+    private static int? InRange(int? v, int min, int max, string label)
+    {
+        if (v is { } x && (x < min || x > max)) throw new ArgumentException($"{label}は {min}〜{max} で指定してください");
+        return v;
+    }
+
+    /// <summary>クライアント名は OSC アドレスの先頭（/名前/...）になるので、英数字と _ - だけ。空は既定。</summary>
+    private static string ClientName(string name)
+    {
+        name = name.Trim();
+        if (name.Length > 0 && !AppSettings.IsValidClientName(name))
+            throw new ArgumentException("クライアント名は半角の英数字と _ - だけで、64 文字までにしてください");
+        return name;
+    }
     private static bool Bool(JsonElement a, string n) => Prop(a, n).GetBoolean();
     private static string Str(JsonElement a, string n) => Prop(a, n).GetString() ?? "";
 

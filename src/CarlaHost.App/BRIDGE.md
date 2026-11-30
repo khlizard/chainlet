@@ -86,6 +86,8 @@ type PluginFile = {
 
 ## コマンド
 
+起動の途中（前回の終了への対応を聞くダイアログを出している間など、`EngineState.starting` が true の間）は、`applyAudioSettings`・`setAudioRouting`・`openProject`・`saveProject` をエラー（「起動中です」）で断る。エンジンが動いていない間は、プラグインを扱うコマンドもエラーになる。
+
 | cmd | args | result |
 |---|---|---|
 | `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl } }`（`app` は「このアプリについて」の表示用） |
@@ -94,8 +96,8 @@ type PluginFile = {
 | `setRackActive` | `{ target: "input" \| "output", active: boolean }` | `null`（ラックの入力または出力を ON/OFF。OSC で変わったときは `engineState` で届く） |
 | `clearXruns` | — | `null`（音切れの回数を 0 に戻す） |
 | `listDrivers` | — | `Driver[]`（ASIO で動作中は、ASIO のデバイス一覧に起動前に読んだ値を返す） |
-| `getDeviceInfo` | `{ driverIndex, device }` | `DeviceInfo \| null`（ASIO で動作中の ASIO デバイスは、起動前に読んだ値。読んでいないデバイスは `null`） |
-| `applyAudioSettings` | `{ driver, device, sampleRate, bufferSize, oscEnabled, oscTcpPort, oscUdpPort, oscAllowRemote, clientName }` | `EngineState`（エンジンを再起動。プラグイン構成は保持する） |
+| `getDeviceInfo` | `{ driverIndex, device }`（`driverIndex` が一覧の範囲外ならエラー） | `DeviceInfo \| null`（ASIO で動作中の ASIO デバイスは、起動前に読んだ値。読んでいないデバイスは `null`） |
+| `applyAudioSettings` | `{ driver, device, sampleRate, bufferSize, oscEnabled, oscTcpPort, oscUdpPort, oscAllowRemote, clientName }`（`sampleRate` は 22050〜384000、`bufferSize` は 8〜8192、どちらも null は既定。ポートは 0〜65535（0 は空いている番号）。`clientName` は半角英数字と `_` `-` で 64 文字まで、空は既定。範囲外はエラー） | `EngineState`（エンジンを再起動。プラグイン構成は保持する。途中で失敗したら設定は元に戻す） |
 | `setAudioRouting` | `{ inputLeft, inputRight, outputLeft, outputRight }`（0 以上の整数。負数はエラー） | `Settings`（保存し、エンジンを再起動せずその場でつなぎ直す。エンジン起動・プロジェクト読み込みのたびに自動で再適用する） |
 | `listPluginFiles` | — | `PluginFile[]`（`settings.pluginFolders` を走査。VST3 は中のプラグインを列挙するため別プロセスで開き、1 ファイルが複数項目になる。結果は `%LOCALAPPDATA%\Chainlet\vst3-classes.json` にキャッシュ。VST2 / CLAP は読み込まない。VST3 が読み取れたプラグインと名前が同じ VST2 は含めない） |
 | `setPluginFolders` | `{ folders: string[] }` | `Settings` |
@@ -104,13 +106,13 @@ type PluginFile = {
 | `addPluginFromDialog` | — | `Plugin[] \| null`（ファイル選択ダイアログ。キャンセル時 null） |
 | `removePlugin` | `{ pluginId }` | `Plugin[]` |
 | `movePlugin` | `{ pluginId, toIndex }` | `Plugin[]`（並べ替え。Carla の `carla_switch_plugins` を使う） |
-| `setParameter` | `{ pluginId, paramId, value }` | `{ text: string }` |
+| `setParameter` | `{ pluginId, paramId, value }`（`value` が数でなければエラー） | `{ text: string }` |
 | `setActive` | `{ pluginId, active }` | —（`false` はバイパス。入力をそのまま次のプラグインへ流す） |
-| `setVolume` | `{ pluginId, value }` | — |
-| `setDryWet` | `{ pluginId, value }` | — |
+| `setVolume` | `{ pluginId, value }`（0〜1.27 に丸める） | — |
+| `setDryWet` | `{ pluginId, value }`（0〜1 に丸める） | — |
 | `showPluginUi` | `{ pluginId, show }` | — |
-| `saveProject` | `{ saveAs: boolean }` | `string \| null`（保存先。常に `.chainlet`＝ラックと、音・OSC の設定。saveAs、未保存、または `.carxp` を開いているときはダイアログ） |
-| `openProject` | — | `{ engine, plugins, settings } \| null`（ダイアログ。ラックは入れ替える。`.chainlet` は音・OSC の設定も入れ替え、エンジンの設定が違えば起動し直す。`.carxp` はラックだけ） |
+| `saveProject` | `{ saveAs: boolean }` | `string \| null`（保存先。常に `.chainlet`＝ラックと、音・OSC の設定。saveAs、未保存、または `.carxp` を開いているときはダイアログ。エンジンが止まっていても、復元を待っているラックがあればそれを保存する） |
+| `openProject` | — | `{ engine, plugins, settings } \| null`（ダイアログ。ラックは入れ替える。`.chainlet` は音・OSC の設定も入れ替え、エンジンの設定が違えば起動し直す。`.carxp` はラックだけ。ラックを読めなかったら保存先は外れる（`projectPath` が null）。読み込めなかったプラグインがあれば `error` で知らせ、未保存の変更ありにする） |
 | `newProject` | — | `Plugin[]`（全プラグイン削除） |
 
 ## イベント

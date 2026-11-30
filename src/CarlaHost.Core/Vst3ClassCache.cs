@@ -43,8 +43,10 @@ public sealed class Vst3ClassCache
             if (m?.Entries is null) return cache;
             foreach (var (k, v) in m.Entries)
             {
-                if (v is null) continue;
-                v.Classes ??= new();
+                if (string.IsNullOrEmpty(k) || v is null) continue;
+                // 手で書き換えた・古い形式のファイルの壊れた項目で、一覧全体が例外にならないように捨てる
+                v.Classes = (v.Classes ?? new()).Where(c => c is { Name: not null, ClassId: not null })
+                    .Select(c => c with { Vendor = c.Vendor ?? "" }).ToList();
                 cache._entries[k] = v;
             }
         }

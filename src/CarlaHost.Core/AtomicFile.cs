@@ -17,6 +17,10 @@ public static class AtomicFile
         string full = Path.GetFullPath(path);
         string dir = Path.GetDirectoryName(full)!;
         Directory.CreateDirectory(dir);
+        // 置き換えられない相手（フォルダ・読み取り専用）は、待たずにすぐ分かる形で失敗させる
+        FileAttributes? existing = File.Exists(full) ? File.GetAttributes(full) : null;
+        if (Directory.Exists(full)) throw new IOException("同じ名前のフォルダがあるため保存できません: " + full);
+        if (existing is { } a && a.HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException("読み取り専用のファイルのため保存できません: " + full);
         string tmp = Path.Combine(dir, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
         var encoding = new UTF8Encoding(false);
         try
@@ -27,6 +31,8 @@ public static class AtomicFile
                 fs.Write(bytes);
                 fs.Flush(flushToDisk: true); // 停電で空のファイルが残らないように
             }
+            // 置き換えると元の属性（隠しファイルなど）が消えるので、一時ファイルに写しておく
+            if (existing is { } attrs && (attrs & ~FileAttributes.Normal) != 0) File.SetAttributes(tmp, attrs);
             if (TryReplace(tmp, full)) return;
         }
         finally

@@ -94,6 +94,20 @@ public static class RackXml
     /// その位置の名前が name と違えば、同じ名前の最初のプラグインを外す（保存後に並べ替えた場合など）。
     /// 外したら true。見つからない・読めないときは false で、ファイルは変えない。
     /// </summary>
+    /// <summary>プロジェクトのプラグインの数（ルート直下の Plugin 要素）。読めなければ 0。</summary>
+    public static int CountPlugins(string path)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null });
+            return XDocument.Load(reader).Root?.Elements("Plugin").Count() ?? 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return 0;
+        }
+    }
+
     public static bool RemovePlugin(string path, int index, string? name)
     {
         XDocument doc;
@@ -119,8 +133,11 @@ public static class RackXml
         target.Remove();
         try
         {
-            using var writer = XmlWriter.Create(path, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false) });
-            doc.Save(writer);
+            // 途中で落ちても元のファイルが壊れないよう、文字列にしてから一時ファイル経由で書く
+            var text = new Utf8StringWriter();
+            using (var writer = XmlWriter.Create(text))
+                doc.Save(writer);
+            AtomicFile.WriteAllText(path, text.ToString());
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -128,4 +145,10 @@ public static class RackXml
             return false;
         }
     }
+}
+
+/// <summary>XML 宣言に encoding="utf-8" と書かせるための StringWriter（既定は utf-16 になる）。</summary>
+internal sealed class Utf8StringWriter : StringWriter
+{
+    public override System.Text.Encoding Encoding => new System.Text.UTF8Encoding(false);
 }
