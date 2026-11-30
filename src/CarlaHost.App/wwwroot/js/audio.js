@@ -1,169 +1,106 @@
-import { request } from "./bridge.js";
-import { $ } from "./dom.js";
-import { icon } from "./icons.js";
-import { store, setEngine, on } from "./store.js";
-import { run } from "./actions.js";
+import { $, bindDialog, fillSelect } from "./dom.js";
 
-let drivers = [];
-let ready = false;
-
-function fill(select, options, current) {
-  select.replaceChildren();
-  const list = [...options];
-  if (!list.some((o) => o.value === current)) list.push({ value: current, label: `${current}（一覧にありません）` });
-  for (const o of list) {
-    const opt = document.createElement("option");
-    opt.value = o.value;
-    opt.textContent = o.label;
-    select.append(opt);
-  }
-  select.value = current;
-}
-
-function currentDriver() {
-  return drivers.find((d) => d.name === $("#au-driver").value);
-}
-
-function fillDevices(device) {
-  const d = currentDriver();
-  const opts = [{ value: "", label: "既定" }, ...(d?.devices || []).map((n) => ({ value: n, label: n }))];
-  fill($("#au-device"), opts, device);
-}
-
-async function loadInfo(rate, buffer) {
-  const d = currentDriver();
-  let info = null;
-  if (d) info = await run(() => request("getDeviceInfo", { driverIndex: d.index, device: $("#au-device").value }));
-  fill($("#au-rate"), [{ value: "", label: "既定" }, ...(info?.sampleRates || []).map((n) => ({ value: String(n), label: `${n} Hz` }))], rate == null ? "" : String(rate));
-  fill($("#au-buffer"), [{ value: "", label: "既定" }, ...(info?.bufferSizes || []).map((n) => ({ value: String(n), label: `${n} samples` }))], buffer == null ? "" : String(buffer));
-}
+// オーディオ設定のダイアログ。受け身のビュー。
+// 選択肢（ドライバ・デバイス・レート・バッファ・入出力チャンネル）と初期値は Presenter が渡す。
+// 入力中の値はこの画面が持ち、ドライバ・デバイスの変更と「適用」を意図として渡す
 
 const ROUTING = [
-  ["#au-in-l", "inputLeft", "input"],
-  ["#au-in-r", "inputRight", "input"],
-  ["#au-out-l", "outputLeft", "output"],
-  ["#au-out-r", "outputRight", "output"],
+  ["#au-in-l", "inputLeft"],
+  ["#au-in-r", "inputRight"],
+  ["#au-out-l", "outputLeft"],
+  ["#au-out-r", "outputRight"],
 ];
 
-// 「3: Analog 3」のように番号とドライバのチャンネル名を出す
-function channelLabel(kind, i) {
-  const e = store.engine || {};
-  const driverName = (kind === "input" ? e.inputChannelNames : e.outputChannelNames)?.[i - 1] || "";
-  return driverName ? `${i}: ${driverName}` : String(i);
-}
-
-function fillRouting() {
-  const s = store.settings || {};
-  const e = store.engine || {};
-  const running = !!e.running;
-  for (const [sel, key, kind] of ROUTING) {
-    const n = running ? e[kind === "input" ? "inputChannels" : "outputChannels"] || 0 : 0;
-    const cur = s[key] ?? 0;
-    const opts = [{ value: "0", label: "なし" }];
-    for (let i = 1; i <= n; i++) opts.push({ value: String(i), label: channelLabel(kind, i) });
-    if (cur > n) opts.push({ value: String(cur), label: `${cur}（このデバイスにはありません）` });
-    fill($(sel), opts, String(cur));
-    $(sel).disabled = !running;
-  }
-  $("#routing-note").hidden = running;
-}
-
-async function applyRouting() {
-  const args = {};
-  for (const [sel, key] of ROUTING) args[key] = Number($(sel).value);
-  const s = await run(() => request("setAudioRouting", args));
-  if (s) store.settings = s;
-  fillRouting();
-}
-
-function setError(msg) {
-  const el = $("#audio-error");
-  el.hidden = !msg;
-  el.textContent = msg || "";
-}
-
-function syncOsc() {
-  const on = $("#au-osc").checked;
-  $("#au-udp").disabled = !on;
-  $("#au-tcp").disabled = !on;
-  $("#au-osc-remote").disabled = !on;
-}
-
-function init() {
-  if (ready) return;
-  ready = true;
-  $("#audio-close").append(icon("x"));
-  $("#audio-close").addEventListener("click", () => $("#audio-dialog").close());
-  $("#au-driver").addEventListener("change", async () => {
-    fillDevices("");
-    await loadInfo(null, null);
-  });
-  $("#au-device").addEventListener("change", () => loadInfo($("#au-rate").value || null, $("#au-buffer").value || null));
-  $("#au-osc").addEventListener("change", syncOsc);
-  for (const [sel] of ROUTING) $(sel).addEventListener("change", applyRouting);
-  $("#audio-form").addEventListener("submit", apply);
-}
-
-async function apply(ev) {
-  ev.preventDefault();
-  const form = $("#audio-form");
-  if (!form.reportValidity()) return;
-  const btn = $("#audio-apply");
-  const fields = $("#audio-fields");
-  setError("");
-  btn.disabled = true;
-  btn.textContent = "適用中…";
-  btn.setAttribute("aria-busy", "true");
-  fields.disabled = true;
-  const args = {
-    driver: $("#au-driver").value,
-    device: $("#au-device").value,
-    sampleRate: $("#au-rate").value ? Number($("#au-rate").value) : null,
-    bufferSize: $("#au-buffer").value ? Number($("#au-buffer").value) : null,
-    oscEnabled: $("#au-osc").checked,
-    oscTcpPort: Number($("#au-tcp").value),
-    oscUdpPort: Number($("#au-udp").value),
-    oscAllowRemote: $("#au-osc-remote").checked,
-    clientName: $("#au-client").value.trim(),
-  };
-  let result;
-  try {
-    result = await request("applyAudioSettings", args);
-  } catch (e) {
-    setError(e.message || String(e));
-  }
-  if (result) {
-    setEngine(result);
-    const s = await run(() => request("getState"));
-    if (s) store.settings = s.settings;
-    if (result.running && !result.lastError) $("#audio-dialog").close();
-    else setError(result.lastError || "エンジンを開始できませんでした");
-  }
-  fields.disabled = false;
-  fillRouting();
-  btn.disabled = false;
-  btn.textContent = "適用";
-  btn.removeAttribute("aria-busy");
-  syncOsc();
-}
-
-export async function openAudio() {
-  init();
+export function mountAudio(dispatch) {
   const dlg = $("#audio-dialog");
-  const s = store.settings || {};
-  const e = store.engine || {};
-  setError(e.running ? "" : e.lastError || "");
-  dlg.showModal();
-  drivers = (await run(() => request("listDrivers"))) || [];
-  const driver = s.driver || e.driver || drivers[0]?.name || "";
-  fill($("#au-driver"), drivers.map((d) => ({ value: d.name, label: d.name })), driver);
-  fillDevices(s.device ?? e.device ?? "");
-  $("#au-osc").checked = s.oscEnabled ?? e.osc?.enabled ?? true;
-  $("#au-udp").value = s.oscUdpPort ?? e.osc?.udpPort ?? 22752;
-  $("#au-tcp").value = s.oscTcpPort ?? e.osc?.tcpPort ?? 22752;
-  $("#au-osc-remote").checked = !!s.oscAllowRemote;
-  $("#au-client").value = s.clientName || e.clientName || "Chainlet";
-  syncOsc();
-  fillRouting();
-  await loadInfo(s.sampleRate ?? null, s.bufferSize ?? null);
+  const setOpen = bindDialog(dlg, $("#audio-close"), dispatch, "audio");
+  const driver = $("#au-driver");
+  const device = $("#au-device");
+  const rate = $("#au-rate");
+  const buffer = $("#au-buffer");
+  let lastForm = null;
+  let lastVersion = -1;
+  let lastRouting = null;
+
+  // OSC を切ったら、ポートなどの欄を触れないようにする（入力欄どうしの見た目の連動）
+  function syncOsc() {
+    const on = $("#au-osc").checked;
+    $("#au-udp").disabled = !on;
+    $("#au-tcp").disabled = !on;
+    $("#au-osc-remote").disabled = !on;
+  }
+
+  driver.addEventListener("change", () => dispatch({ type: "audioDriver", driver: driver.value }));
+  device.addEventListener("change", () => dispatch({ type: "audioDevice", device: device.value, rate: rate.value, buffer: buffer.value }));
+  $("#au-osc").addEventListener("change", syncOsc);
+  for (const [sel] of ROUTING) {
+    $(sel).addEventListener("change", () => {
+      const args = {};
+      for (const [s, key] of ROUTING) args[key] = Number($(s).value);
+      dispatch({ type: "audioRouting", args });
+    });
+  }
+  $("#audio-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (!$("#audio-form").reportValidity()) return;
+    dispatch({
+      type: "audioApply",
+      args: {
+        driver: driver.value,
+        device: device.value,
+        sampleRate: rate.value ? Number(rate.value) : null,
+        bufferSize: buffer.value ? Number(buffer.value) : null,
+        oscEnabled: $("#au-osc").checked,
+        oscTcpPort: Number($("#au-tcp").value),
+        oscUdpPort: Number($("#au-udp").value),
+        oscAllowRemote: $("#au-osc-remote").checked,
+        clientName: $("#au-client").value.trim(),
+      },
+    });
+  });
+
+  return {
+    render(p) {
+      if (p.open && p.form) {
+        // 開いたとき（新しいフォーム）だけ、入力欄に初期値を入れる。入力中の値を上書きしない
+        if (p.form !== lastForm) {
+          lastForm = p.form;
+          $("#au-osc").checked = p.form.osc;
+          $("#au-udp").value = p.form.udp;
+          $("#au-tcp").value = p.form.tcp;
+          $("#au-osc-remote").checked = p.form.remote;
+          $("#au-client").value = p.form.client;
+          lastVersion = -1;
+        }
+        // ドライバを変えた・レートとバッファの一覧が届いたときに、選択肢を入れ直す
+        if (p.formVersion !== lastVersion) {
+          lastVersion = p.formVersion;
+          fillSelect(driver, p.drivers, p.form.driver);
+          fillSelect(device, p.devices, p.form.device);
+          fillSelect(rate, p.rates, p.form.rate);
+          fillSelect(buffer, p.buffers, p.form.buffer);
+        }
+      }
+      const routingKey = JSON.stringify(p.routing);
+      if (routingKey !== lastRouting) {
+        lastRouting = routingKey;
+        for (const [sel, key] of ROUTING) fillSelect($(sel), p.routing[key].options, p.routing[key].value);
+      }
+      for (const [sel] of ROUTING) $(sel).disabled = !p.routingEnabled;
+      $("#routing-note").hidden = p.routingEnabled;
+
+      $("#audio-fields").disabled = p.applying;
+      const btn = $("#audio-apply");
+      btn.disabled = !p.canApply || p.applying;
+      btn.textContent = p.applying ? "適用中…" : "適用";
+      if (p.applying) btn.setAttribute("aria-busy", "true");
+      else btn.removeAttribute("aria-busy");
+      const err = $("#audio-error");
+      err.hidden = !p.error;
+      err.textContent = p.error || "";
+      if (!p.applying) syncOsc();
+
+      setOpen(p.open);
+    },
+  };
 }

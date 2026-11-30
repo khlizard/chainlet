@@ -1,8 +1,7 @@
 import { h } from "./dom.js";
-import { store, on } from "./store.js";
 
-// 音量ゲージ。levels イベント（線形 0〜1 のピーク）を受け、DOM を直接書き換える。
-// ラックは操作のたびに作り直されるので、要素は毎フレーム data-meter で引き直す。
+// 音量ゲージ。levels イベント（線形 0〜1 のピーク）を Presenter から受け、DOM を直接書き換える（毎秒 25 回届くので、描画の流れに乗せない）。
+// ラックは作り直されることがあるので、要素は毎フレーム data-meter で引き直す。
 const MIN_DB = -60;
 const HOT_DB = -6;
 const FALL_DB_PER_SEC = 30;
@@ -35,7 +34,7 @@ function put(key, l, r, now) {
   if (l >= 1 || r >= 1) clipUntil.set(key, now + CLIP_MS);
 }
 
-export function onLevels(d) {
+function onLevels(d) {
   const now = performance.now();
   const rack = d?.rack || [0, 0, 0, 0];
   put("in", rack[0], rack[1], now);
@@ -92,8 +91,13 @@ function reset() {
   start();
 }
 
-export function initMeters() {
-  // 停止中は 0 に戻す。ラックを作り直した直後も、いまの値を描き直す
-  on("engine", () => { if (!store.engine?.running) reset(); });
-  for (const t of ["plugins", "selection", "pluginState"]) on(t, start);
+export function mountMeters() {
+  return {
+    onLevels,
+    // 画面を描き直した後に呼ぶ。止まっていれば 0 に戻し、作り直したゲージにも今の値を描く
+    refresh(running) {
+      if (running) start();
+      else reset();
+    },
+  };
 }

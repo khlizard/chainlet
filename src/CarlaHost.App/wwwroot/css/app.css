@@ -27,9 +27,7 @@ h2 { font-size: var(--fs-h2); font-weight: 600; }
 h3 { font-size: var(--fs-body); font-weight: 600; }
 
 .muted { color: var(--muted); }
-.small { font-size: var(--fs-small); }
 .num { font-variant-numeric: tabular-nums; }
-.mono { font-family: var(--font-mono); }
 .wrap { overflow-wrap: anywhere; min-width: 0; }
 
 .visually-hidden {
@@ -240,7 +238,6 @@ input:disabled, select:disabled { color: var(--muted); }
 .section-head .field label { flex: none; }
 
 .param-list > li { border-top: 1px solid var(--line); padding: var(--space-2) 0; }
-.param-list.first-border > li:first-child { border-top: 1px solid var(--line); }
 .param-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);

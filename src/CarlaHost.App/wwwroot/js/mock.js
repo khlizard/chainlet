@@ -126,7 +126,8 @@ export function createMock(emit) {
     clearXruns: () => { xruns = 0; return null; },
     listDrivers: () => clone(drivers),
     getDeviceInfo: ({ driverIndex }) => {
-      if (driverIndex === 2) return { bufferSizes: [64, 128, 256], sampleRates: [44100, 48000] };
+      // ASIO は調べるのに時間がかかる（応答の追い越しを確かめるため）
+      if (driverIndex === 2) return new Promise((r) => setTimeout(() => r({ bufferSizes: [64, 128, 256], sampleRates: [44100, 48000] }), 400));
       return { bufferSizes: [64, 128, 256, 512, 1024], sampleRates: [44100, 48000, 96000] };
     },
     applyAudioSettings: (a) => {
@@ -198,6 +199,9 @@ export function createMock(emit) {
   // 負荷と音切れ（約 1 秒ごと）
   setInterval(() => { if (running) emit("runtime", { load: 8 + Math.round(Math.abs(Math.sin(phase)) * 6), xruns }); }, 1000);
 
+  // 本物のホストと同じく、ラックが変わる操作の少し後に pluginsChanged を送る（応答とイベントの順番を確かめるため）
+  const RACK_CHANGING = new Set(["addPlugin", "addPluginFromDialog", "removePlugin", "movePlugin", "openProject", "newProject"]);
+
   // 変更を加える操作（プロジェクトに保存される内容が変わるもの）
   const MODIFYING = new Set(["addPlugin", "addPluginFromDialog", "removePlugin", "movePlugin", "setParameter", "setActive", "setVolume", "setDryWet", "setAudioRouting", "applyAudioSettings"]);
 
@@ -207,6 +211,7 @@ export function createMock(emit) {
         const fn = commands[msg.cmd];
         if (!fn) throw new Error(`未対応のコマンド: ${msg.cmd}`);
         const result = await fn(msg.args || {});
+        if (RACK_CHANGING.has(msg.cmd) && result !== null) setTimeout(() => emit("pluginsChanged", list()), 20);
         if (MODIFYING.has(msg.cmd) && !modified) { modified = true; emit("engineState", engine()); }
         if (["saveProject", "openProject", "newProject"].includes(msg.cmd) && result !== null) modified = false;
         return { type: "reply", id: msg.id, ok: true, result: result === undefined ? null : result };

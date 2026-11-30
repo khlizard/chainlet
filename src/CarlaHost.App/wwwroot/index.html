@@ -19,8 +19,8 @@
     <div class="engine-status" id="engine-status"></div>
     <div class="engine-status" id="runtime-status"></div>
     <div class="io-meters" id="io-meters">
-      <span class="io-meter"><span>入力</span><button type="button" class="btn toggle" role="switch" id="in-active" aria-checked="true" aria-label="入力 ON">ON</button><span class="meter" data-meter="in" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
-      <span class="io-meter"><span>出力</span><button type="button" class="btn toggle" role="switch" id="out-active" aria-checked="true" aria-label="出力 ON">ON</button><span class="meter" data-meter="out" aria-hidden="true"><span class="meter-bars"><span class="meter-bar"><span class="meter-fill"></span></span><span class="meter-bar"><span class="meter-fill"></span></span></span><span class="meter-clip">CLIP</span></span></span>
+      <span class="io-meter"><span>入力</span><button type="button" class="btn toggle" role="switch" id="in-active" aria-checked="true" aria-label="入力 ON">ON</button></span>
+      <span class="io-meter"><span>出力</span><button type="button" class="btn toggle" role="switch" id="out-active" aria-checked="true" aria-label="出力 ON">ON</button></span>
     </div>
     <button type="button" class="btn" id="osc-status"></button>
     <span class="project-name" id="project-name"></span>
@@ -54,7 +54,8 @@
       <div class="add-actions">
         <button type="button" class="btn" id="add-from-dialog">ファイルを選択…</button>
       </div>
-      <div id="add-list" class="add-list" aria-live="polite"></div>
+      <p id="add-status" class="list-note" role="status"></p>
+      <div id="add-list" class="add-list"></div>
       <section class="folders" aria-labelledby="folders-h">
         <h3 id="folders-h">フォルダ設定</h3>
         <ul id="folder-list" class="folder-list"></ul>
@@ -110,7 +111,7 @@
           </div>
           <div class="field">
             <label for="au-client">クライアント名（OSC アドレスの先頭）</label>
-            <input type="text" id="au-client" autocomplete="off" required>
+            <input type="text" id="au-client" autocomplete="off" required maxlength="64" pattern="[A-Za-z0-9_\-]+" title="半角の英数字と _ - だけ">
           </div>
           <div class="field-group" role="group" aria-labelledby="routing-h">
             <h3 id="routing-h">入出力チャンネル</h3>

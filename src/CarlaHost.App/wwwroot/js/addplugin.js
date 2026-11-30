@@ -1,115 +1,77 @@
-import { request } from "./bridge.js";
-import { h, $ } from "./dom.js";
-import { icon } from "./icons.js";
-import { store } from "./store.js";
-import { run, applyAdded } from "./actions.js";
+import { h, $, bindDialog } from "./dom.js";
 
-const TYPE_ORDER = ["VST3", "CLAP", "VST2"];
-let files = [];
-let loading = false;
-let busy = false;
-let ready = false;
+// 「プラグインを追加」のダイアログ。受け身のビュー。
+// 一覧・絞り込みの結果・フォルダは Presenter が作って渡す。押された項目は意図として渡すだけ
+// （処理中に押されたものは Presenter が受け付けない。ボタンを無効にするとフォーカスが外れるので、無効にはしない）
 
-function listEl() {
-  return $("#add-list");
-}
+export function mountAdd(dispatch) {
+  const dlg = $("#add-dialog");
+  const search = $("#add-search");
+  const list = $("#add-list");
+  const status = $("#add-status");
+  const folderList = $("#folder-list");
+  const setOpen = bindDialog(dlg, $("#add-close"), dispatch, "add");
+  let wasOpen = false;
+  let lastList = null;
+  let lastFolders = null;
 
-function renderList() {
-  const box = listEl();
-  box.replaceChildren();
-  if (loading) {
-    box.append(h("p", { class: "list-note", role: "status" }, "プラグインを検索中…（初回は VST3 の中身を読み取るため時間がかかります）"));
-    return;
-  }
-  // 空白（全角を含む）で区切った語をすべて含むものを出す。各語は名前・メーカー・ファイル名のどれかに含まれればよい
-  const terms = $("#add-search").value.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = files.filter((f) => {
-    const text = [f.name, f.vendor || "", f.path.split(/[\\/]/).pop() || ""].join("\n").toLowerCase();
-    return terms.every((t) => text.includes(t));
-  });
-  if (!files.length) {
-    box.append(h("p", { class: "list-note" }, "プラグインが見つかりません。下のフォルダ設定で検索先を追加してください。"));
-    return;
-  }
-  if (!shown.length) {
-    box.append(h("p", { class: "list-note" }, "該当するプラグインがありません。"));
-    return;
-  }
-  const types = [...new Set([...TYPE_ORDER, ...shown.map((f) => f.type)])];
-  for (const t of types) {
-    const group = shown.filter((f) => f.type === t);
-    if (!group.length) continue;
-    box.append(h("h3", null, `${t}（${group.length}）`));
-    for (const f of group) {
-      box.append(h("button", { type: "button", class: "add-item", disabled: busy, onclick: () => addFile(f) },
-        h("span", { class: "add-item-name" }, h("span", null, f.name), h("span", { class: "tag" }, f.type),
-          f.vendor ? h("span", { class: "muted" }, f.vendor) : null),
-        h("span", { class: "add-item-path" }, f.path)));
+  search.addEventListener("input", () => dispatch({ type: "addQuery", text: search.value }));
+  $("#add-from-dialog").addEventListener("click", () => dispatch({ type: "addFromDialog" }));
+  $("#folder-add").addEventListener("click", () => dispatch({ type: "addFolder" }));
+
+  function renderList({ loading, total, groups }) {
+    list.replaceChildren();
+    if (loading) {
+      list.append(h("p", { class: "list-note" }, "プラグインを検索中…（初回は VST3 の中身を読み取るため時間がかかります）"));
+      return;
+    }
+    if (!total) {
+      list.append(h("p", { class: "list-note" }, "プラグインが見つかりません。下のフォルダ設定で検索先を追加してください。"));
+      return;
+    }
+    if (!groups.length) {
+      list.append(h("p", { class: "list-note" }, "該当するプラグインがありません。"));
+      return;
+    }
+    for (const g of groups) {
+      list.append(h("h3", null, `${g.type}（${g.files.length}）`));
+      for (const f of g.files) {
+        list.append(h("button", { type: "button", class: "add-item", onclick: () => dispatch({ type: "addFile", file: f }) },
+          h("span", { class: "add-item-name" }, h("span", null, f.name), h("span", { class: "tag" }, f.type),
+            f.vendor ? h("span", { class: "muted" }, f.vendor) : null),
+          h("span", { class: "add-item-path" }, f.path)));
+      }
     }
   }
-}
 
-function renderFolders() {
-  const ul = $("#folder-list");
-  ul.replaceChildren();
-  const folders = store.settings?.pluginFolders || [];
-  if (!folders.length) ul.append(h("li", null, h("span", { class: "muted" }, "フォルダが設定されていません。")));
-  folders.forEach((f) => {
-    ul.append(h("li", null, h("span", { class: "path" }, f),
-      h("button", { type: "button", class: "btn", "aria-label": `${f} を一覧から削除`, onclick: () => changeFolders(folders.filter((x) => x !== f)) }, "削除")));
-  });
-}
-
-async function scan() {
-  loading = true;
-  renderList();
-  const r = await run(() => request("listPluginFiles"));
-  files = r || [];
-  loading = false;
-  renderList();
-}
-
-async function changeFolders(folders) {
-  const s = await run(() => request("setPluginFolders", { folders }));
-  if (s) {
-    store.settings = s;
-    renderFolders();
-    await scan();
+  function renderFolders(folders) {
+    folderList.replaceChildren();
+    if (!folders.length) folderList.append(h("li", null, h("span", { class: "muted" }, "フォルダが設定されていません。")));
+    for (const f of folders) {
+      folderList.append(h("li", null, h("span", { class: "path" }, f),
+        h("button", { type: "button", class: "btn", "aria-label": `${f} を一覧から削除`, onclick: () => dispatch({ type: "removeFolder", path: f }) }, "削除")));
+    }
   }
-}
 
-async function addFile(f) {
-  busy = true;
-  renderList();
-  const list = await run(() => request("addPlugin", { path: f.path, type: f.type, label: f.label ?? null }));
-  busy = false;
-  if (list && applyAdded(list)) $("#add-dialog").close();
-  else renderList();
-}
-
-export function openAdd() {
-  const dlg = $("#add-dialog");
-  init();
-  $("#add-search").value = "";
-  renderFolders();
-  dlg.showModal();
-  $("#add-search").focus();
-  scan();
-}
-
-function init() {
-  if (ready) return;
-  ready = true;
-  $("#add-close").append(icon("x"));
-  $("#add-close").addEventListener("click", () => $("#add-dialog").close());
-  $("#add-search").addEventListener("input", renderList);
-  $("#add-from-dialog").addEventListener("click", async () => {
-    const list = await run(() => request("addPluginFromDialog"));
-    if (list && applyAdded(list)) $("#add-dialog").close();
-  });
-  $("#folder-add").addEventListener("click", async () => {
-    const dir = await run(() => request("browseFolder"));
-    const cur = store.settings?.pluginFolders || [];
-    if (dir && !cur.includes(dir)) await changeFolders([...cur, dir]);
-  });
+  return {
+    render(props) {
+      const { open, loading, busy, total, count, groups, folders } = props;
+      if (open && !wasOpen) search.value = "";
+      if (open) {
+        // 絞り込みのたびに一覧を読み上げさせないよう、件数だけを status で知らせる
+        status.textContent = busy ? "処理しています…" : loading ? "検索中…" : total ? `${count} 件` : "";
+        if (groups !== lastList?.groups || loading !== lastList?.loading || total !== lastList?.total) {
+          lastList = { groups, loading, total };
+          renderList(props);
+        }
+        if (folders !== lastFolders) {
+          lastFolders = folders;
+          renderFolders(folders);
+        }
+      }
+      setOpen(open);
+      if (open && !wasOpen) search.focus();
+      wasOpen = open;
+    },
+  };
 }

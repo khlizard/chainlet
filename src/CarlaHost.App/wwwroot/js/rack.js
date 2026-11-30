@@ -1,94 +1,120 @@
-import { h, $, iconButton, textButton } from "./dom.js";
+import { h, $, iconButton, textButton, focusKey } from "./dom.js";
 import { icon } from "./icons.js";
-import { store, on, emit, select } from "./store.js";
-import { movePlugin, removePlugin, setActive, showUi } from "./actions.js";
-import { openAdd } from "./addplugin.js";
 import { meterEl } from "./meters.js";
 
-function addButton() {
-  return h("button", { type: "button", class: "btn btn-primary", onclick: openAdd }, icon("plus"), "プラグインを追加");
-}
+// プラグインラック。受け身のビュー。
+// 並び・選択・削除の確認が変わったときだけ作り直し、ON/OFF と「画面を開く/閉じる」はその場で書き換える
+// （値が届くたびに作り直すと、押した瞬間に作り直されたボタンのクリックが消える）。
+// 処理中もボタンは無効にしない（無効にするとフォーカスが外れる）。処理中の操作は Presenter が受け付けない
 
-function row(p, index, count) {
-  const fk = (k) => `${k}:${p.id}`;
-  const selected = p.id === store.selectedId;
-
-  const selectBtn = h("button", {
-    type: "button", class: "rack-select", "aria-current": selected ? "true" : null, "data-fk": fk("sel"),
-    onclick: () => select(p.id),
-  },
-  h("span", { class: "rack-main" },
-    h("span", { class: "rack-index num" }, p.id),
-    h("span", { class: "rack-name" }, p.name),
-    h("span", { class: "tag" }, p.type),
-    p.maker ? h("span", { class: "rack-maker" }, p.maker) : null));
-
-  const actions = h("div", { class: "rack-actions" });
-  if (store.confirmRemoveId === p.id) {
-    actions.append(
-      h("span", null, "このプラグインを削除しますか？"),
-      h("button", { type: "button", class: "btn btn-danger", "data-fk": fk("rm-go"), onclick: () => removePlugin(p.id) }, "削除する"),
-      textButton("キャンセル", () => { store.confirmRemoveId = null; store.pendingFocus = fk("rm"); emit("pluginState"); }, { "data-fk": fk("rm-cancel") }),
-    );
-  } else {
-    actions.append(
-      h("button", {
-        type: "button", class: "btn toggle", role: "switch", "aria-checked": p.active ? "true" : "false",
-        "aria-label": `${p.name} の有効状態 ${p.active ? "ON" : "OFF"}`, "data-fk": fk("on"),
-        onclick: () => setActive(p, !p.active),
-      }, p.active ? "ON" : "OFF"),
-    );
-    if (p.hasCustomUi) {
-      actions.append(textButton(p.uiVisible ? "画面を閉じる" : "画面を開く", () => showUi(p, !p.uiVisible), {
-        "aria-label": `${p.name} の${p.uiVisible ? "画面を閉じる" : "画面を開く"}`, "data-fk": fk("ui"),
-      }));
-    }
-    actions.append(
-      iconButton("chevron-up", `${p.name} を上へ移動`, () => movePlugin(p.id, p.id - 1), { disabled: index === 0, "data-fk": fk("up") }),
-      iconButton("chevron-down", `${p.name} を下へ移動`, () => movePlugin(p.id, p.id + 1), { disabled: index === count - 1, "data-fk": fk("down") }),
-      iconButton("trash-2", `${p.name} を削除`, () => { store.confirmRemoveId = p.id; store.pendingFocus = fk("rm-go"); emit("pluginState"); }, { "data-fk": fk("rm") }),
-    );
-  }
-  const meter = meterEl(`p:${p.id}`);
-  return h("li", { class: selected ? "selected" : null }, selectBtn, actions, meter);
-}
-
-function render() {
+export function mountRack(dispatch) {
   const root = $("#rack");
-  const active = document.activeElement;
-  let focusKey = store.pendingFocus;
-  if (!focusKey && active && root.contains(active)) focusKey = active.dataset.fk;
-  store.pendingFocus = null;
+  let lastKey = null;
+  const toggles = new Map(); // id -> { on, ui }
 
-  root.replaceChildren();
-  const plugins = store.plugins;
-  if (plugins.length) {
-    root.append(h("ol", { class: "rack-list", "aria-label": "上から下の順に処理されます" },
-      plugins.map((p, i) => row(p, i, plugins.length))));
-    root.append(h("div", { class: "rack-footer" }, addButton()));
-  } else if (!store.engine || store.engine.starting) {
-    root.append(h("div", { class: "empty" },
-      h("p", { role: "status" }, "エンジンを起動しています。前回のプロジェクトがあれば、続けてプラグインを読み込みます。")));
-  } else {
-    root.append(h("div", { class: "empty" },
-      h("p", null, "プラグインがありません。追加するとここに信号の流れ順に並びます。"),
-      addButton()));
-  }
+  function row(p, index, count, { selectedId, confirmId }) {
+    const fk = (k) => `${k}:${p.id}`;
+    const selected = p.id === selectedId;
+    const selectBtn = h("button", {
+      type: "button", class: "rack-select", "aria-current": selected ? "true" : null, "data-fk": fk("sel"),
+      onclick: () => dispatch({ type: "select", id: p.id }),
+    },
+    h("span", { class: "rack-main" },
+      h("span", { class: "rack-index num" }, p.id),
+      h("span", { class: "rack-name" }, p.name),
+      h("span", { class: "tag" }, p.type),
+      p.maker ? h("span", { class: "rack-maker" }, p.maker) : null));
 
-  if (focusKey) {
-    let el = root.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`);
-    if (el?.disabled) {
-      const [kind, id] = focusKey.split(":");
-      el = root.querySelector(`[data-fk="${kind === "up" ? "down" : "up"}:${id}"]`);
+    const actions = h("div", { class: "rack-actions" });
+    if (confirmId === p.id) {
+      const q = `rm-q-${p.id}`;
+      actions.append(
+        h("span", { id: q }, "このプラグインを削除しますか？"),
+        h("button", {
+          type: "button", class: "btn btn-danger", "data-fk": fk("rm-go"), "aria-describedby": q,
+          onclick: () => dispatch({ type: "confirmRemove" }),
+        }, "削除する"),
+        textButton("キャンセル", () => dispatch({ type: "cancelConfirm" }), { "data-fk": fk("rm-cancel") }),
+      );
+    } else {
+      const on = h("button", {
+        type: "button", class: "btn toggle", role: "switch", "data-fk": fk("on"),
+        onclick: () => dispatch({ type: "toggleActive", id: p.id }),
+      });
+      actions.append(on);
+      let ui = null;
+      if (p.hasCustomUi) {
+        ui = textButton("", () => dispatch({ type: "toggleUi", id: p.id }), { "data-fk": fk("ui") });
+        actions.append(ui);
+      }
+      toggles.set(p.id, { on, ui });
+      actions.append(
+        iconButton("chevron-up", `${p.name} を上へ移動`, () => dispatch({ type: "move", id: p.id, dir: "up" }), { disabled: index === 0, "data-fk": fk("up") }),
+        iconButton("chevron-down", `${p.name} を下へ移動`, () => dispatch({ type: "move", id: p.id, dir: "down" }), { disabled: index === count - 1, "data-fk": fk("down") }),
+        iconButton("trash-2", `${p.name} を削除`, () => dispatch({ type: "askRemove", id: p.id }), { "data-fk": fk("rm") }),
+      );
     }
-    el?.focus();
+    return h("li", { class: selected ? "selected" : null }, selectBtn, actions, meterEl(`p:${p.id}`));
   }
-}
 
-export function initRack() {
-  on("plugins", render);
-  on("engine", render);
-  on("selection", render);
-  on("pluginState", render);
-  render();
+  // ON/OFF・画面の開閉の表示（作り直さずに書き換える）
+  function patchToggles(plugins) {
+    for (const p of plugins) {
+      const t = toggles.get(p.id);
+      if (!t) continue;
+      t.on.textContent = p.active ? "ON" : "OFF";
+      t.on.setAttribute("aria-checked", p.active ? "true" : "false");
+      t.on.setAttribute("aria-label", `${p.name} の有効状態 ${p.active ? "ON" : "OFF"}`);
+      if (t.ui) {
+        const label = p.uiVisible ? "画面を閉じる" : "画面を開く";
+        t.ui.textContent = label;
+        t.ui.setAttribute("aria-label", `${p.name} の${label}`);
+      }
+    }
+  }
+
+  function rebuild(props) {
+    const { plugins, starting } = props;
+    toggles.clear();
+    root.replaceChildren();
+    if (plugins.length) {
+      root.append(h("ol", { class: "rack-list", "aria-label": "上から下の順に処理されます" },
+        plugins.map((p, i) => row(p, i, plugins.length, props))));
+      root.append(h("div", { class: "rack-footer" }, addButton()));
+    } else if (starting) {
+      root.append(h("div", { class: "empty" },
+        h("p", { role: "status" }, "エンジンを起動しています。前回のプロジェクトがあれば、続けてプラグインを読み込みます。")));
+    } else {
+      root.append(h("div", { class: "empty" },
+        h("p", null, "プラグインがありません。追加するとここに信号の流れ順に並びます。"),
+        addButton()));
+    }
+  }
+
+  function addButton() {
+    return h("button", { type: "button", class: "btn btn-primary", "data-fk": "add", onclick: () => dispatch({ type: "openAdd" }) }, icon("plus"), "プラグインを追加");
+  }
+
+  return {
+    render(props) {
+      const { plugins, selectedId, confirmId, starting, focus } = props;
+      const key = JSON.stringify([plugins.map((p) => [p.id, p.name, p.type, p.maker, p.hasCustomUi]), selectedId, confirmId, starting]);
+      if (key !== lastKey) {
+        // 作り直しても、フォーカスしていたボタンへ戻す
+        const active = document.activeElement;
+        const keep = !focus && active && root.contains(active) ? active.dataset.fk : null;
+        lastKey = key;
+        rebuild(props);
+        const target = focus || keep;
+        if (target) {
+          // 一番上・下へ動かしてボタンが無効になったら、反対向きのボタンへ
+          const [kind, id] = target.split(":");
+          focusKey(root, target, kind === "up" ? `down:${id}` : kind === "down" ? `up:${id}` : "add");
+        }
+      } else if (focus) {
+        focusKey(root, focus);
+      }
+      patchToggles(plugins);
+    },
+  };
 }

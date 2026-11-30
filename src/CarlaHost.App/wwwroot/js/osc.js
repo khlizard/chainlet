@@ -1,8 +1,7 @@
 import { h, iconButton } from "./dom.js";
-import { store, showError } from "./store.js";
 
-// シグネチャ：OSC アドレスの等幅表示とコピー
-export function oscLine(text, label = "OSC アドレスをコピー") {
+// シグネチャ：OSC アドレスの等幅表示とコピー。コピーに失敗したら onCopyFailed を呼ぶ
+export function oscLine(text, label, onCopyFailed) {
   let current = text;
   let timer = null;
   const code = h("code", { class: "osc-code" }, text);
@@ -11,7 +10,7 @@ export function oscLine(text, label = "OSC アドレスをコピー") {
     try {
       await navigator.clipboard.writeText(current);
     } catch {
-      showError("クリップボードにコピーできませんでした");
+      onCopyFailed();
       return;
     }
     status.textContent = "コピー済み";
@@ -47,17 +46,16 @@ const IO_METHODS = [
   ["output/toggle_active", "出力を押すたびに切り替える"],
 ];
 
-export function oscPanel() {
-  const e = store.engine;
-  const client = e?.clientName || "Chainlet";
+// OSC の設定と主なアドレスの一覧（プラグインを選んでいないときの詳細欄）
+export function oscPanel(e, client, onCopyFailed) {
   const sec = h("section", { class: "osc-panel", "aria-labelledby": "osc-h" }, h("h2", { id: "osc-h" }, "OSC 設定"));
   if (!e?.osc?.enabled) {
     sec.append(h("p", { class: "muted" }, "OSC は無効です。オーディオ設定で有効にできます。"));
     return sec;
   }
   const dl = h("dl", { class: "osc-grid" });
-  dl.append(h("dt", null, "UDP URL"), h("dd", null, e.osc.urlUdp ? oscLine(e.osc.urlUdp, "UDP URL をコピー").el : "なし"));
-  dl.append(h("dt", null, "TCP URL"), h("dd", null, e.osc.urlTcp ? oscLine(e.osc.urlTcp, "TCP URL をコピー").el : "なし"));
+  dl.append(h("dt", null, "UDP URL"), h("dd", null, e.osc.urlUdp ? oscLine(e.osc.urlUdp, "UDP URL をコピー", onCopyFailed).el : "なし"));
+  dl.append(h("dt", null, "TCP URL"), h("dd", null, e.osc.urlTcp ? oscLine(e.osc.urlTcp, "TCP URL をコピー", onCopyFailed).el : "なし"));
   dl.append(h("dt", null, "クライアント名"), h("dd", null, client));
   sec.append(dl);
 
