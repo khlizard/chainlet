@@ -20,6 +20,12 @@ if (-not $version) { throw 'csproj に <Version> がない' }
 $authors = $props.Authors | Where-Object { $_ } | Select-Object -First 1
 if (-not $authors) { throw 'csproj に <Authors> がない' }
 
+# 同じ版のパッケージがあると vpk pack が最後に失敗するので、ビルドの前に止める
+$existing = Join-Path $ReleaseDir "ChainletApp-$version-full.nupkg"
+if (Test-Path $existing) { throw "版 $version のパッケージはもうある（$existing）。csproj の <Version> を上げてください。" }
+
+. (Join-Path $PSScriptRoot 'dropbox.ps1')
+
 # 配布するファイルに、ビルドした PC のフォルダ（ユーザー名を含む）が埋め込まれていないか調べる
 function Assert-NoLocalPath([string]$Dir) {
     $patterns = @($Root, $Root.Replace('\', '/'), "\Users\$env:USERNAME\", "/Users/$env:USERNAME/") | Select-Object -Unique
@@ -52,6 +58,8 @@ for ($i = 1; (Test-Path $PublishDir); $i++) {
         Start-Sleep -Seconds 1
     }
 }
+New-UnsyncedDirectory $PublishDir # 作り直したので、Dropbox で同期しない印を付け直す
+New-UnsyncedDirectory (Join-Path $Root 'build\dotnet')
 # .NET ランタイムを同梱する（入れる先の PC に .NET が無くても動く）
 & dotnet publish $Project -c Release -r win-x64 --self-contained true -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗' }

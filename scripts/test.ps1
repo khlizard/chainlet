@@ -21,9 +21,11 @@ if (-not (Test-Path $Dll)) {
     if (-not (Test-Path $Dll)) { throw "エンジン DLL が見つからない: $Dll" }
 }
 
+. (Join-Path $PSScriptRoot 'dropbox.ps1')
+New-UnsyncedDirectory (Join-Path $BuildDir 'dotnet')
 $trxDir = Join-Path $BuildDir 'test-results'
 if (Test-Path $trxDir) { Remove-Item -Recurse -Force $trxDir }
-New-Item -ItemType Directory -Force $trxDir | Out-Null
+New-UnsyncedDirectory $trxDir
 $trx = Join-Path $trxDir 'results.trx'
 
 Write-Host "==> dotnet test ($Configuration)" -ForegroundColor Cyan

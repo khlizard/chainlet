@@ -44,6 +44,8 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 初回は vcpkg が liblo を取得・ビルドするため数分かかる。生成物はすべて `build/` に出る。
 
+リポジトリが Dropbox の中にあるときは、`build/` のうち `releases/` 以外（`dotnet/`、`engine/`、`engine-bin/`、`publish/`、`test-results/`）を同期しない。スクリプトがフォルダを作るときに同期しない印（`com.dropbox.ignored`）を付ける（`scripts/dropbox.ps1`）。`releases/` は過去の版のパッケージ（差分の作成に使う）なので同期したままにする。
+
 ## インストーラー
 
 [Velopack](https://velopack.io/) で作る。`vpk` が必要（`dotnet tool install -g vpk --version 1.2.161`。アプリが参照する Velopack パッケージと同じ版にする）。
@@ -57,7 +59,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 - .NET ランタイムは同梱する。VC++ ランタイムと WebView2 ランタイムは、無ければセットアップ時に入れる。
 - 同じフォルダに `ChainletApp-<版数>-third-party-sources.zip`（ビルド時に取得する pthreads4w と liblo のソース）もできる。Releases にインストーラーと一緒に添付する。
 - 配布するファイルに、ビルドした PC のフォルダのパス（ユーザー名を含む）が入っていると、梱包の前に止まる。ビルドでは `engine/chainlet-build.cmake`、`engine/triplets/`、`Directory.Build.props` の `PathMap` でパスを消している。
-- 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。同じ版数のものが `build/releases/` に既にあると作成に失敗するので、作り直すときは版数を上げる。
+- 版数は `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>`。同じ版数のものが `build/releases/` に既にあると、ビルドの前に止まる。作り直すときは版数を上げる。
 - Chainlet が起動していると失敗する（ビルド先のファイルを使用中のため）。閉じてから実行する。
 - コード署名はしていない（初回の実行時に Windows の警告が出る）。
 - アンインストールは Windows の「インストールされているアプリ」から行う。設定（下の「設定」のフォルダ）は残る。

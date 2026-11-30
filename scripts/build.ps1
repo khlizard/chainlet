@@ -45,6 +45,12 @@ if ($Clean -and (Test-Path $EngineBuildDir)) {
     Remove-Item -Recurse -Force $EngineBuildDir
 }
 
+# build/ の中間生成物は Dropbox で同期しない（作り直しても印が付くよう、中身を入れる前に毎回確かめる）
+. (Join-Path $PSScriptRoot 'dropbox.ps1')
+New-UnsyncedDirectory $EngineBuildDir
+New-UnsyncedDirectory (Join-Path $BuildDir 'engine-bin')
+New-UnsyncedDirectory (Join-Path $BuildDir 'dotnet')
+
 # --- エンジン ------------------------------------------------------------------
 Write-Host "==> Configure engine ($generator)" -ForegroundColor Cyan
 & $cmake -S (Join-Path $Root 'engine\carla\cmake') -B $EngineBuildDir `
