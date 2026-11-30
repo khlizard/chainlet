@@ -59,9 +59,7 @@ public sealed class Vst3ClassCache
     {
         FileModel m;
         lock (_lock) m = new FileModel { Entries = new Dictionary<string, Item>(_entries, StringComparer.OrdinalIgnoreCase) };
-        var dir = Path.GetDirectoryName(FilePath);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(m, Json));
+        AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(m, Json));
     }
 
     /// <summary>キャッシュがありスタンプが一致すれば結果を返す。</summary>

@@ -49,20 +49,13 @@ public static class SettingsStore
 
     public static string DefaultPath => Path.Combine(AppPaths.Roaming, "settings.json");
 
-    /// <summary>読み込む。無い・壊れている場合は既定値。</summary>
+    /// <summary>読み込む。無い・壊れている場合は既定値。ファイルには触らない（壊れたファイルの退避は <see cref="Open"/>）。</summary>
     public static AppSettings Load(string path)
     {
         try
         {
             if (!File.Exists(path)) return new AppSettings();
-            var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json);
-            if (s is null) return new AppSettings();
-            s.PluginFolders ??= AppSettings.DefaultPluginFolders();
-            s.Driver ??= "";
-            s.Device ??= "";
-            s.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
-            s.Theme = AppSettings.NormalizeTheme(s.Theme);
-            return s;
+            return Parse(File.ReadAllText(path)) ?? new AppSettings();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -70,10 +63,79 @@ public static class SettingsStore
         }
     }
 
-    public static void Save(string path, AppSettings settings)
+    /// <summary>
+    /// アプリの設定として読み込む。
+    /// <list type="bullet">
+    /// <item>無い：既定値。保存してよい。</item>
+    /// <item>JSON として壊れている：settings.&lt;日時&gt;.bad.json に退避して既定値。退避しないと、次の保存で利用者の設定が消える。</item>
+    /// <item>読めない（ほかのプログラムが使用中、権限が無い）：既定値。中身は正しいかもしれないので、保存しない（Writable = false）。</item>
+    /// </list>
+    /// </summary>
+    public static SettingsLoad Open(string path)
     {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(path, JsonSerializer.Serialize(settings, Json));
+        string text;
+        try
+        {
+            if (!File.Exists(path)) return new SettingsLoad(new AppSettings(), true, null);
+            text = File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return new SettingsLoad(new AppSettings(), false, null);
+        }
+
+        try
+        {
+            if (Parse(text) is { } s) return new SettingsLoad(s, true, null);
+        }
+        catch (JsonException)
+        {
+        }
+        // 壊れている。退避できなければ、上書きで消さないよう保存しない
+        string? backup = MoveAside(path);
+        return new SettingsLoad(new AppSettings(), backup is not null, backup);
     }
+
+    private static AppSettings? Parse(string text)
+    {
+        var s = JsonSerializer.Deserialize<AppSettings>(text, Json);
+        if (s is null) return null;
+        s.PluginFolders ??= AppSettings.DefaultPluginFolders();
+        s.Driver ??= "";
+        s.Device ??= "";
+        s.ClientName = string.IsNullOrWhiteSpace(s.ClientName) ? "Chainlet" : s.ClientName;
+        s.Theme = AppSettings.NormalizeTheme(s.Theme);
+        return s;
+    }
+
+    /// <summary>path を &lt;名前&gt;.&lt;日時&gt;.bad.json に移す（同名があれば -2、-3…）。移した先、できなければ null。</summary>
+    private static string? MoveAside(string path)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        string stem = Path.GetFileNameWithoutExtension(path) + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        for (int n = 1; n < 100; n++)
+        {
+            string dest = Path.Combine(dir, stem + (n == 1 ? "" : "-" + n) + ".bad.json");
+            if (File.Exists(dest)) continue; // Move は上書きしないが、先に確かめて番号を進める
+            try
+            {
+                File.Move(path, dest);
+                return dest;
+            }
+            catch (IOException) when (File.Exists(dest))
+            {
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    public static void Save(string path, AppSettings settings) =>
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(settings, Json));
 }
+
+/// <summary><see cref="SettingsStore.Open"/> の結果。BackupPath は壊れていたファイルを退避した先。</summary>
+public sealed record SettingsLoad(AppSettings Settings, bool Writable, string? BackupPath);

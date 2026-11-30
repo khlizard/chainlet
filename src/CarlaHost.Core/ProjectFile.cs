@@ -97,10 +97,7 @@ public sealed class ProjectFile
         return f;
     }
 
-    public static void Save(string path, ProjectFile file)
-    {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(path, JsonSerializer.Serialize(file, SettingsStore.Json));
-    }
+    /// <summary>一時ファイルに書いてから置き換える（途中で落ちても、元のプロジェクトは壊れない）。</summary>
+    public static void Save(string path, ProjectFile file) =>
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(file, SettingsStore.Json));
 }

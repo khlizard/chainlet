@@ -17,6 +17,9 @@ public sealed class EngineService : IDisposable
     private readonly CarlaEngine _engine = new();
     private readonly DispatcherTimer _timer;
     private readonly string _settingsPath = SettingsStore.DefaultPath;
+    private readonly bool _settingsWritable; // 起動時に settings.json を読めなかったら false（中身を上書きで消さない）
+    private string? _settingsNotice;         // 起動時に settings.json を退避した・読めなかったことの知らせ（Start で画面に出す）
+    private bool _settingsSkipLogged;
 
     private readonly Dictionary<(uint, uint), float> _dirtyParams = new();
     private readonly HashSet<uint> _dirtyPluginStates = new();
@@ -59,7 +62,19 @@ public sealed class EngineService : IDisposable
     public EngineService(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
-        Settings = SettingsStore.Load(_settingsPath);
+        var load = SettingsStore.Open(_settingsPath);
+        Settings = load.Settings;
+        _settingsWritable = load.Writable;
+        if (load.BackupPath is { } backup)
+        {
+            AppLog.Error("設定ファイルが壊れていたので退避した: " + backup);
+            _settingsNotice = $"設定ファイルが壊れていたため、既定の設定で起動しました。元のファイルは「{Path.GetFileName(backup)}」として残しています。";
+        }
+        else if (!load.Writable)
+        {
+            AppLog.Error("設定ファイルを読めなかった: " + _settingsPath);
+            _settingsNotice = "設定ファイルを読めなかったため、既定の設定で起動しました。今回の設定の変更は保存しません。";
+        }
         _engine.Callback += OnEngineCallback;
         _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = TimeSpan.FromMilliseconds(20) };
         _timer.Tick += (_, _) => Tick();
@@ -128,6 +143,7 @@ public sealed class EngineService : IDisposable
             }
         }
         _timer.Start();
+        if (_settingsNotice is { } notice) { _settingsNotice = null; Raise("error", new { message = notice }); }
         if (openError is not null) Raise("error", new { message = "プロジェクトを開けませんでした: " + openError });
         if (ProjectPath is not null) AppLog.Info("プロジェクトを開いた: " + ProjectPath);
         ClearModified();
@@ -741,7 +757,16 @@ public sealed class EngineService : IDisposable
         return state;
     }
 
-    public void SaveSettings() => SettingsStore.Save(_settingsPath, Settings);
+    public void SaveSettings()
+    {
+        if (!_settingsWritable)
+        {
+            if (!_settingsSkipLogged) AppLog.Info("起動時に設定ファイルを読めなかったので、設定を保存しない");
+            _settingsSkipLogged = true;
+            return;
+        }
+        SettingsStore.Save(_settingsPath, Settings);
+    }
 
     public async Task<List<PluginFile>> ListPluginFilesAsync()
     {
@@ -781,6 +806,7 @@ public sealed class EngineService : IDisposable
         {
             using var proc = Process.Start(psi);
             if (proc is null) return new Vst3ScanResult(false, new(), "起動できません");
+            ChildProcessJob.Assign(proc); // Chainlet が終わったら、固まっていても一緒に止める
             var stdout = proc.StandardOutput.ReadToEndAsync(ct);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(30));

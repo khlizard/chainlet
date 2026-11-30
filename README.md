@@ -131,7 +131,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 | 場所 | 内容 |
 | --- | --- |
-| `%APPDATA%\Chainlet\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、他の機器からの OSC を受け付けるか、テーマ、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存。プロジェクトを開くと、音と OSC の項目はプロジェクトの値で上書きされる） |
+| `%APPDATA%\Chainlet\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、他の機器からの OSC を受け付けるか、テーマ、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存。プロジェクトを開くと、音と OSC の項目はプロジェクトの値で上書きされる）。壊れていたら `settings.<日時>.bad.json` に移して既定の設定で起動し、画面に知らせる。読めなかった（ほかのプログラムが使用中など）ときは既定の設定で起動し、その回は保存しない |
 | `%LOCALAPPDATA%\Chainlet\WebView2` | WebView2 のデータ |
 | `%LOCALAPPDATA%\Chainlet\vst3-classes.json` | VST3 の中身の一覧（キャッシュ。消すと次回に読み直す） |
 | `%LOCALAPPDATA%\Chainlet\loading.json` | 読み込みの途中経過。読み込みの間だけ置き、終わったら消す。次の起動で残っていれば、前回は途中で終わったと判断する |

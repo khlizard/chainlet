@@ -218,6 +218,7 @@ public sealed class LoadGuard : IDisposable
         AppLog.Info($"応答がないため終了して起動し直す（{decision}）: {Summary(record)}");
         try
         {
+            // ChildProcessJob には入れない（入れると、この後の Kill で新しい Chainlet も止まる）
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--after {Environment.ProcessId}") { UseShellExecute = false });
         }
         catch (Exception ex)

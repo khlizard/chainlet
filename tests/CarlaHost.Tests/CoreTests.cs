@@ -70,6 +70,92 @@ public class CoreTests : IDisposable
 
         var missing = SettingsStore.Load(Path.Combine(_dir, "nope.json"));
         Assert.Equal(22752, missing.OscUdpPort);
+        Assert.Equal(content, File.ReadAllText(path)); // Load はファイルに触らない
+    }
+
+    [Fact]
+    public void Settings_Open_Missing_GivesDefaultsAndWritable()
+    {
+        var r = SettingsStore.Open(Path.Combine(_dir, "settings.json"));
+        Assert.True(r.Writable);
+        Assert.Null(r.BackupPath);
+        Assert.Equal(22752, r.Settings.OscTcpPort);
+    }
+
+    [Fact]
+    public void Settings_Open_Valid_KeepsValues()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        SettingsStore.Save(path, new AppSettings { Driver = "ASIO" });
+        var r = SettingsStore.Open(path);
+        Assert.True(r.Writable);
+        Assert.Null(r.BackupPath);
+        Assert.Equal("ASIO", r.Settings.Driver);
+        Assert.True(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("")]
+    [InlineData("null")]
+    public void Settings_Open_Corrupt_MovesAsideAndGivesDefaults(string content)
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, content);
+        var first = SettingsStore.Open(path);
+        Assert.True(first.Writable);
+        Assert.NotNull(first.BackupPath);
+        Assert.False(File.Exists(path));
+        Assert.Equal(content, File.ReadAllText(first.BackupPath!));
+        Assert.EndsWith(".bad.json", first.BackupPath);
+        Assert.Equal("Chainlet", first.Settings.ClientName);
+
+        // 同じ秒に続けて壊れていても、前の退避を上書きしない
+        File.WriteAllText(path, "second");
+        var second = SettingsStore.Open(path);
+        Assert.NotNull(second.BackupPath);
+        Assert.NotEqual(first.BackupPath, second.BackupPath);
+        Assert.Equal(content, File.ReadAllText(first.BackupPath!));
+        Assert.Equal("second", File.ReadAllText(second.BackupPath!));
+    }
+
+    [Fact]
+    public void Settings_Open_Locked_IsNotWritableAndLeavesFile()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        SettingsStore.Save(path, new AppSettings { Driver = "ASIO" });
+        string before = File.ReadAllText(path);
+        SettingsLoad r;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            r = SettingsStore.Open(path);
+        Assert.False(r.Writable);
+        Assert.Null(r.BackupPath);
+        Assert.Equal("", r.Settings.Driver);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(_dir));
+    }
+
+    [Fact]
+    public void AtomicFile_WritesAndOverwrites_WithoutLeavingTempFiles()
+    {
+        string path = Path.Combine(_dir, "sub", "a.json");
+        AtomicFile.WriteAllText(path, "日本語 1");
+        Assert.Equal("日本語 1", File.ReadAllText(path));
+        AtomicFile.WriteAllText(path, "2");
+        Assert.Equal("2", File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(Path.Combine(_dir, "sub")));
+        Assert.NotEqual(0xEF, File.ReadAllBytes(path)[0]); // BOM を付けない
+    }
+
+    [Fact]
+    public void AtomicFile_TargetLocked_ThrowsAndLeavesNoTempFile()
+    {
+        string path = Path.Combine(_dir, "a.json");
+        File.WriteAllText(path, "old");
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => AtomicFile.WriteAllText(path, "new"));
+        Assert.Equal("old", File.ReadAllText(path));
+        Assert.Equal([path], Directory.GetFiles(_dir));
     }
 
     [Fact]
