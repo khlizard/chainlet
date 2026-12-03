@@ -79,10 +79,12 @@ public partial class MainWindow : Window
 
     private const int DwmwaUseImmersiveDarkMode = 20;
 
+    private bool IsDark => _theme == "dark" || (_theme != "light" && !AppsUseLightTheme());
+
     /// <summary>テーマ（auto / light / dark）を、ウィンドウの背景・タイトルバー・WebView2 の配色に反映する。</summary>
     private void ApplyTheme()
     {
-        bool dark = _theme == "dark" || (_theme != "light" && !AppsUseLightTheme());
+        bool dark = IsDark;
         // tokens.css の --bg と同じ色
         var bg = dark ? System.Drawing.Color.FromArgb(0x12, 0x16, 0x1B) : System.Drawing.Color.FromArgb(0xF3, 0xF3, 0xF3);
         WebView.DefaultBackgroundColor = bg;
@@ -222,17 +224,26 @@ public partial class MainWindow : Window
                 }
                 core.NavigationCompleted += OnFirstNavigation;
                 // ホスト名は予約ドメイン .example にする（.local だと名前解決を待ってページの表示が約 2 秒遅れた）
-                core.SetVirtualHostNameToFolderMapping(AppNavigation.Host, root, CoreWebView2HostResourceAccessKind.Allow);
+                // 読めるのは同じオリジン（このアプリの画面）からだけ
+                core.SetVirtualHostNameToFolderMapping(AppNavigation.Host, root, CoreWebView2HostResourceAccessKind.DenyCors);
                 core.Navigate(AppNavigation.StartUrl);
                 return;
             }
             else
             {
                 _inlinePage = true;
-                core.NavigateToString("<html><body style=\"font-family:sans-serif;background:#1e1e1e;color:#ddd;padding:2em\">"
+                // 色は tokens.css の --bg / --fg に合わせ、起動時の背景色から跳ねないようにする
+                string colors = IsDark ? "background:#12161b;color:#e6edf3" : "background:#f3f3f3;color:#1b1b1b";
+                core.NavigateToString("<html><body style=\"font-family:'Segoe UI','Yu Gothic UI',sans-serif;" + colors + ";padding:2em\">"
                     + "<h2>Web UI が見つかりません</h2><p>wwwroot/index.html がありません: "
                     + System.Net.WebUtility.HtmlEncode(root) + "</p></body></html>");
             }
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            MessageBox.Show(this, "WebView2 ランタイムが見つかりません。\n"
+                + "Microsoft の「WebView2 Runtime」をインストールしてから、起動し直してください。\n"
+                + "OSC での操作は、このまま使えます。", Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex)
         {

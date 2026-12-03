@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CarlaHost.Core;
+using static CarlaHost.Core.BridgeArgs;
 using Microsoft.Web.WebView2.Core;
 
 namespace CarlaHost.App;
@@ -47,21 +48,23 @@ public sealed class Bridge
     {
         JsonElement id = default;
         bool hasId = false;
+        string cmd = "";
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return;
             if (root.TryGetProperty("id", out var idEl)) { id = idEl.Clone(); hasId = true; }
-            string cmd = root.TryGetProperty("cmd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : "";
+            cmd = root.TryGetProperty("cmd", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : "";
             JsonElement args = root.TryGetProperty("args", out var a) ? a.Clone() : default;
             object? result = await Dispatch(cmd, args);
             if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = true, ["result"] = result });
         }
         catch (Exception ex)
         {
-            AppLog.Error("コマンドの失敗: " + ex.Message);
-            if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = false, ["error"] = ex.Message });
+            if (IsExpected(ex)) AppLog.Error("コマンドの失敗: " + ex.Message);
+            else AppLog.Error("コマンドの失敗: " + cmd, ex);
+            if (hasId) Post(new Dictionary<string, object?> { ["type"] = "reply", ["id"] = id, ["ok"] = false, ["error"] = ErrorText(ex) });
         }
     }
 
@@ -94,7 +97,7 @@ public sealed class Bridge
             case "openDocument": _service.OpenDocument(Str(a, "name")); return null;
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
-                return _service.SetPluginFolders(Prop(a, "folders").EnumerateArray().Select(x => x.GetString() ?? ""));
+                return _service.SetPluginFolders(StrArray(a, "folders"));
             case "browseFolder": return _service.BrowseFolder();
             case "addPlugin": return _service.AddPlugin(Str(a, "path"), Str(a, "type"), OptStr(a, "label"));
             case "addPluginFromDialog": return _service.AddPluginFromDialog();
@@ -112,58 +115,4 @@ public sealed class Bridge
             default: throw new InvalidOperationException("未知のコマンド: " + cmd);
         }
     }
-
-    private static JsonElement Prop(JsonElement a, string name)
-    {
-        if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(name, out var v))
-            throw new ArgumentException("引数がありません: " + name);
-        return v;
-    }
-
-    private static int Int(JsonElement a, string n) => (int)Math.Round(Prop(a, n).GetDouble());
-    private static int NonNegInt(JsonElement a, string n)
-    {
-        int v = Int(a, n);
-        if (v < 0) throw new ArgumentException("0 以上を指定してください: " + n);
-        return v;
-    }
-    private static float Float(JsonElement a, string n)
-    {
-        float v = (float)Prop(a, n).GetDouble();
-        if (!float.IsFinite(v)) throw new ArgumentException("値が大きすぎます: " + n);
-        return v;
-    }
-
-    private static int Port(JsonElement a, string n)
-    {
-        int v = Int(a, n);
-        if (v is < 0 or > 65535) throw new ArgumentException("OSC のポートは 0〜65535 で指定してください（0 は空いている番号を使う）");
-        return v;
-    }
-
-    private static int? InRange(int? v, int min, int max, string label)
-    {
-        if (v is { } x && (x < min || x > max)) throw new ArgumentException($"{label}は {min}〜{max} で指定してください");
-        return v;
-    }
-
-    /// <summary>クライアント名は OSC アドレスの先頭（/名前/...）になるので、英数字と _ - だけ。空は既定。</summary>
-    private static string ClientName(string name)
-    {
-        name = name.Trim();
-        if (name.Length > 0 && !AppSettings.IsValidClientName(name))
-            throw new ArgumentException("クライアント名は半角の英数字と _ - だけで、64 文字までにしてください");
-        return name;
-    }
-    private static bool Bool(JsonElement a, string n) => Prop(a, n).GetBoolean();
-    private static string Str(JsonElement a, string n) => Prop(a, n).GetString() ?? "";
-
-    /// <summary>省略可能な文字列。無い・null・空文字は null。</summary>
-    private static string? OptStr(JsonElement a, string n)
-        => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String
-            && v.GetString() is { Length: > 0 } s ? s : null;
-
-    private static int? NullableInt(JsonElement a, string n)
-        => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number
-            ? (int)Math.Round(v.GetDouble()) : null;
 }

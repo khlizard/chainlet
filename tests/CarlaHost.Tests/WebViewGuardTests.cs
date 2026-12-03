@@ -32,6 +32,7 @@ public class WebViewGuardTests
         "NewWindowRequested +=",
         "NavigationStarting +=",
         "ContextMenuRequested +=",
+        "CoreWebView2HostResourceAccessKind.DenyCors",
     ];
 
     /// <summary>source に無い設定の一覧。コメント行は数えない。</summary>
@@ -52,6 +53,42 @@ public class WebViewGuardTests
         Assert.Empty(MissingHostSettings(ok));
         string commented = ok.Replace("IsZoomControlEnabled = false", "// IsZoomControlEnabled = false");
         Assert.Equal(["IsZoomControlEnabled = false"], MissingHostSettings(commented));
+    }
+
+    // ---- guards.js -------------------------------------------------------------------
+
+    // ホストの設定では止められないマウスとドラッグの動作。capture 段で受けないと、
+    // 途中の要素の stopPropagation で漏れる
+    private static readonly string[] RequiredCaptureEvents = ["mousedown", "mouseup", "dragstart"];
+
+    /// <summary>guards.js で capture 段に登録していないイベントの一覧。コメント行は数えない。</summary>
+    internal static List<string> MissingCaptureListeners(string source)
+    {
+        var code = string.Join('\n', source.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        return RequiredCaptureEvents
+            .Where(ev => !Regex.IsMatch(code,
+                // 次の addEventListener までに「, true)」で閉じているか（別の登録の true を拾わない）
+                $@"window\.addEventListener\(\s*""{ev}""\s*,(?:(?!addEventListener)[\s\S])*?,\s*true\s*\)"))
+            .ToList();
+    }
+
+    [Fact]
+    public void GuardsJs_StopsMouseAndDragInCapturePhase() =>
+        Assert.Empty(MissingCaptureListeners(Read("src", "CarlaHost.App", "wwwroot", "js", "guards.js")));
+
+    [Fact]
+    public void MissingCaptureListeners_DetectsRemovedOrBubblePhase()
+    {
+        const string ok = """
+            window.addEventListener("mousedown", onMouse, true);
+            window.addEventListener("mouseup", onMouse, true);
+            window.addEventListener("dragstart", (e) => {
+              e.preventDefault();
+            }, true);
+            """;
+        Assert.Empty(MissingCaptureListeners(ok));
+        Assert.Equal(["mouseup"], MissingCaptureListeners(ok.Replace("window.addEventListener(\"mouseup\", onMouse, true);", "")));
+        Assert.Equal(["mousedown"], MissingCaptureListeners(ok.Replace("\"mousedown\", onMouse, true", "\"mousedown\", onMouse")));
     }
 
     // ---- index.html ------------------------------------------------------------------

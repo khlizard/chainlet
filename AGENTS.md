@@ -19,6 +19,10 @@
 - テスト：`pwsh -File scripts/test.ps1`
 - インストーラー：`pwsh -File scripts/pack.ps1`（Velopack、出力先は `build/releases/`）
 
+## 使うスキル
+
+- 画面（WebView2）は `webview2-app` スキルに従う。作業を始める前に読み込む
+
 ## 決まりごと
 
 - コード内の名前は `CarlaHost.*` のまま。製品名だけが Chainlet
