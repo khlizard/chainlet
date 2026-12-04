@@ -1,0 +1,81 @@
+name: Release
+
+# v<版> のタグを push すると、ビルドとテストのあとインストーラーを作り、GitHub Releases に出す
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check that the tag matches the version
+        shell: pwsh
+        run: |
+          $props = ([xml](Get-Content src/CarlaHost.App/CarlaHost.App.csproj -Encoding utf8)).Project.PropertyGroup
+          $version = $props.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "タグ $env:GITHUB_REF_NAME と csproj の版 $version が違う" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Release notes from CHANGELOG.md
+        shell: pwsh
+        run: ./scripts/changelog.ps1 -Version $env:VERSION -OutFile build/release-notes.md
+
+      - name: Build (engine + app)
+        shell: pwsh
+        run: ./scripts/build.ps1
+
+      - name: Test
+        shell: pwsh
+        run: ./scripts/test.ps1
+
+      - name: Install vpk
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+
+      - name: Download the previous release (for the delta package)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk download github --repoUrl $env:REPO_URL --token $env:GITHUB_TOKEN --outputDir build/releases
+          if ($LASTEXITCODE -ne 0) { throw 'vpk download に失敗' }
+
+      - name: Pack
+        shell: pwsh
+        run: ./scripts/pack.ps1 -SkipBuild -ReleaseNotes build/release-notes.md
+
+      - name: Upload as a draft release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk upload github --repoUrl $env:REPO_URL --token $env:GITHUB_TOKEN --outputDir build/releases `
+            --releaseName "Chainlet $env:VERSION" --tag $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'vpk upload に失敗' }
+
+      - name: Attach third-party sources and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload $env:GITHUB_REF_NAME "build/releases/ChainletApp-$env:VERSION-third-party-sources.zip" --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'ソースの zip を添付できない' }
+          gh release edit $env:GITHUB_REF_NAME --notes-file build/release-notes.md --draft=false --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Release を公開できない' }

@@ -5,7 +5,9 @@
 # 版数は src/CarlaHost.App/CarlaHost.App.csproj の <Version>。
 # 必要なもの：vpk（dotnet tool install -g vpk）。アプリが参照する Velopack パッケージと同じ版にする。
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # 更新の説明（Markdown）。リリースのワークフローが CHANGELOG.md のその版の節を渡す
+    [string]$ReleaseNotes
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
@@ -71,7 +73,8 @@ Assert-NoLocalPath $PublishDir
 Write-Host '==> Pack' -ForegroundColor Cyan
 # packId はインストール先のフォルダ名になる（%LOCALAPPDATA%\ChainletApp）。
 # アプリのデータ置き場 %LOCALAPPDATA%\Chainlet と重ならない名前にしている。
-& vpk pack `
+$notesArgs = if ($ReleaseNotes) { @('--releaseNotes', $ReleaseNotes) } else { @() }
+& vpk pack @notesArgs `
     --packId ChainletApp `
     --packTitle Chainlet `
     --packAuthors $authors `

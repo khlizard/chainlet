@@ -28,6 +28,10 @@ if (-not $vsPath) { throw 'C++ ツール付きの Visual Studio が見つから�
 
 $cmake = Join-Path $vsPath 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 $vcpkgRoot = Join-Path $vsPath 'VC\vcpkg'
+# Visual Studio に vcpkg が入っていなければ、GitHub Actions のランナーなどにある vcpkg を使う
+if (-not (Test-Path (Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake')) -and $env:VCPKG_INSTALLATION_ROOT) {
+    $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+}
 $toolchain = Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
 foreach ($p in @($cmake, $toolchain)) {
     if (-not (Test-Path $p)) { throw "見つからない: $p" }

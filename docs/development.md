@@ -55,6 +55,21 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 - Chainlet が起動していると失敗する（ビルド先のファイルを使用中のため）。閉じてから実行する。
 - コード署名はしていない（初回の実行時に Windows の警告が出る）。
 - アンインストールは Windows の「インストールされているアプリ」から行う。設定（README の「設定」のフォルダ）は残る。
+- `-ReleaseNotes <ファイル>` で、更新の説明（Markdown）をパッケージに入れる。
+
+## リリース
+
+GitHub Actions で出す。配るものは手元でなく CI で作る（毎回同じ環境で作るため）。
+
+1. `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>` を上げ、`CHANGELOG.md` の先頭にその版の節（`## <版>`）を足してコミットする
+2. `master` を push し、CI（`.github/workflows/ci.yml`：ビルドとテスト）が通るのを待つ
+3. `git tag v<版>` → `git push origin v<版>`。`.github/workflows/release.yml` が次を行う
+   - タグと csproj の版が同じか、CHANGELOG にその版の節があるかを確かめる（無ければ止まる）
+   - ビルドとテスト、前の版のパッケージの取得（差分の更新を作るため）、`pack.ps1`
+   - Velopack のファイル（Setup・Portable・パッケージ）と `third-party-sources.zip` を Releases に上げ、CHANGELOG の節を説明にして公開する
+4. インストールした Chainlet は、起動の約 10 秒後に GitHub Releases を読んで新しい版を探す（`src/CarlaHost.App/UpdateService.cs`）。リポジトリの URL は `EngineService.SourceUrl`
+
+公開したあとは、タグと Release を消して作り直さない。直すときは次の版を出す。
 
 ## 構成
 
@@ -66,8 +81,9 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 | `src/CarlaHost.Core/` | 設定・プロジェクト・ファイルの読み書き、プラグインフォルダの走査と VST3 の一覧、ログ、画面の移動の許可（WPF 非依存） |
 | `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、画面と C# の文言は `wwwroot/i18n/<言語>.json`、C# との通信仕様は `BRIDGE.md` |
 | `tests/CarlaHost.Tests/` | xUnit テスト |
-| `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |
+| `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）・CHANGELOG の節の取り出し（`changelog.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |
 | `docs/` | README の画像と、この文書 |
+| `.github/workflows/` | CI（`ci.yml`）とリリース（`release.yml`） |
 
 ## Carla からの主な変更点
 
