@@ -28,7 +28,7 @@ Chainlet をソースからビルド・テスト・梱包する人向け。使�
 ./build/dotnet/bin/CarlaHost.App/release_win-x64/Chainlet.exe
 ```
 
-インストールしていないので、新しい版は探さない（自動更新はインストールした Chainlet だけ）。
+Velopack の Update.exe が無いので、新しい版は探さない（自動更新は Setup で入れたものとポータブル版だけ）。
 
 ## テスト
 

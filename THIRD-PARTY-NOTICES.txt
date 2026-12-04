@@ -23,7 +23,7 @@ https://github.com/falkTX/Carla
 License: GPL-2.0-or-later (engine/carla/doc/GPL.txt). Used here under GPL
 version 3.
 Chainlet builds a modified copy of Carla as libcarla_standalone2.dll. The
-changes are listed in README.md.
+changes are listed in docs/development.md ("Carla からの主な変更点").
 
 Libraries bundled with Carla and built into libcarla_standalone2.dll:
 

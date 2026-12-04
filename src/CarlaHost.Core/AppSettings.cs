@@ -28,7 +28,7 @@ public sealed class AppSettings
     public string Theme { get; set; } = "auto";
     /// <summary>画面の言語。"auto"（Windows の表示言語に従う）か、対応している言語（"ja" / "en"）。プロジェクトには入れない。</summary>
     public string Language { get; set; } = "auto";
-    /// <summary>起動時に GitHub Releases で新しい版を探すか（インストールした Chainlet だけ）。画面には項目が無く、settings.json で切り替える。</summary>
+    /// <summary>起動時に GitHub Releases で新しい版を探すか（Setup で入れたものとポータブル版だけ）。画面には項目が無く、settings.json で切り替える。</summary>
     public bool CheckForUpdates { get; set; } = true;
 
     /// <summary>テーマの値を "auto" / "light" / "dark" のどれかに直す（それ以外は "auto"）。</summary>
