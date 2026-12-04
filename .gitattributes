@@ -1,0 +1,8 @@
+# リポジトリの中の改行は LF にそろえる（作業フォルダでの改行は各自の git の設定に従う）
+* text=auto
+
+# 取り込んだ Carla のソースは、元の改行のまま持つ（ここだけ各自の core.autocrlf に任せ、まとめて直さない）
+engine/carla/** !text
+
+*.png binary
+*.ico binary
