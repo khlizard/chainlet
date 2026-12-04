@@ -92,7 +92,7 @@ Requires Windows 11 (x64), Visual Studio 2026 or 2022 with "Desktop development 
 ./scripts/pack.ps1    # installer (Velopack), output in build/releases/
 ```
 
-Close Chainlet before building. The changes made to Carla are listed in the Japanese README ("Carla からの主な変更点").
+Close Chainlet before building. Details (in Japanese), including the changes made to Carla, are in [docs/development.md](docs/development.md).
 
 To add a language, add `src/CarlaHost.App/wwwroot/i18n/<language>.json` with the same keys as `en.json`, then add the language code to `Strings.Languages` (`src/CarlaHost.Core/Strings.cs`), `LANGUAGES` (`wwwroot/js/i18n.js`) and the Language menu (`LANGUAGE_ITEMS` in `wwwroot/js/menu.js`). The tests check that keys and placeholders match.
 
@@ -104,5 +104,5 @@ GPL-3.0-or-later. See [LICENSE](LICENSE). No warranty.
 
 - `engine/carla/` is a modified version of [Carla](https://github.com/falkTX/Carla) (Copyright (C) Filipe Coelho, GPL-2.0-or-later), used here under GPL version 3.
 - Bundled software and its licenses are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
-- The source for each installer is the tag of the same version in this repository (for example `v0.4.1`) and `ChainletApp-<version>-third-party-sources.zip` attached to the same release.
+- The source for each installer is the tag of the same version in this repository (for example `v0.5.0`) and `ChainletApp-<version>-third-party-sources.zip` attached to the same release.
 - ASIO is a trademark and software of Steinberg Media Technologies GmbH. VST is a trademark of Steinberg Media Technologies GmbH.

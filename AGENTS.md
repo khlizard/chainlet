@@ -1,7 +1,7 @@
 # Chainlet
 
 - Windows 用の VST ホスト。Carla のエンジンを使い、OSC で操作できる
-- 使い方・設定・ビルド手順の詳細は README.md
+- 使い方・設定は README.md、ビルド・テスト・梱包・リリースの手順は docs/development.md
 
 ## 構成
 
@@ -26,10 +26,11 @@
 ## 決まりごと
 
 - コード内の名前は `CarlaHost.*` のまま。製品名だけが Chainlet
-- Carla を変えたら、README の「Carla からの主な変更点」に書く
+- Carla を変えたら、docs/development.md の「Carla からの主な変更点」に書く
 - 画面と C# の通信を変えたら、`src/CarlaHost.App/BRIDGE.md` も直す
 - 利用者に見える文言（画面・C# のダイアログとエラー）は `src/CarlaHost.App/wwwroot/i18n/<言語>.json` に置き、ja と en を同時に直す。コードに直書きしない（ログの文は日本語のままでよい）
-- 使い方・設定・コマンドを変えたら、README.md と README.en.md の両方を直す
+- 使い方・設定を変えたら README.md と README.en.md の両方を、ビルドやリリースの手順を変えたら docs/development.md を直す
+- 版を上げたら CHANGELOG.md に節を足す（リリースの説明に使う。節が無いとリリースが止まる）
 - インストーラーを作る前に、csproj の `<Version>` を上げる（同じ版数では作れない）
 - Chainlet が起動中だとビルドできない。閉じてからビルドする
 - ライセンスは GPL-3.0-or-later。第三者のライブラリを足したら `THIRD-PARTY-NOTICES.txt` に書く
