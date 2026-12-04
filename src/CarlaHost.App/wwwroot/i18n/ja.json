@@ -35,6 +35,10 @@
   "topbar.discardOpenQ": "未保存の変更を捨てて、別のプロジェクトを開きます。",
   "topbar.discardNew": "捨てて新規にする",
   "topbar.discardOpen": "捨てて開く",
+  "topbar.discardUpdateQ": "未保存の変更を捨てて、更新して起動し直します。",
+  "topbar.discardUpdate": "捨てて更新",
+  "topbar.update": "{version} に更新",
+  "topbar.updateTitle": "新しい版 {version} を入れて、Chainlet を起動し直します",
   "topbar.oscOff": "OSC 無効",
   "topbar.oscAria": "{status}、OSC の情報を表示",
   "topbar.project": "プロジェクト: {name}",
@@ -78,6 +82,7 @@
   "error.loadFailed": "読み込みに失敗しました: {reason}",
   "error.unexpected": "予期しないエラーが起きました（詳しくはログを見てください）",
   "error.unknownCommand": "未知のコマンド: {command}",
+  "error.noUpdate": "入れられる新しい版がありません",
 
   "rack.title": "プラグインラック",
   "rack.selected": "（選択中）",

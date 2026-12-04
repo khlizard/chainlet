@@ -201,6 +201,23 @@ public class CoreTests : IDisposable
         Assert.Equal("dark", SettingsStore.Load(path).Theme);
     }
 
+    [Theory]
+    [InlineData("{ \"driver\": \"ASIO\" }", true)] // 無ければ探す
+    [InlineData("{ \"checkForUpdates\": false }", false)]
+    [InlineData("{ \"checkForUpdates\": true }", true)]
+    public void Settings_CheckForUpdates_DefaultsToTrue(string json, bool expected)
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, json);
+        var s = SettingsStore.Load(path);
+        Assert.Equal(expected, s.CheckForUpdates);
+
+        // PC ごとの設定。プロジェクトには入らず、プロジェクトを開いても変わらない
+        Assert.DoesNotContain("checkForUpdates", System.Text.Json.JsonSerializer.Serialize(ProjectSettings.From(s), SettingsStore.Json));
+        new ProjectSettings { Driver = "WASAPI" }.ApplyTo(s);
+        Assert.Equal(expected, s.CheckForUpdates);
+    }
+
     [Fact]
     public void ProjectFile_RoundTrip_KeepsSettingsAndRack()
     {

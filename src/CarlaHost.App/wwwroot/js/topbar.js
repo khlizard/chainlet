@@ -78,22 +78,36 @@ export function mountTopbar(dispatch) {
     xrunBtn.disabled = r.xruns === 0;
   }
 
-  function renderActions(busy, discard, focus, lang) {
-    const key = `${busy}|${discard}|${lang}`;
+  // 未保存の変更を捨てる確認の文とボタン（新規・開く・更新）
+  const DISCARD = {
+    new: () => [t("topbar.discardNewQ"), t("topbar.discardNew")],
+    open: () => [t("topbar.discardOpenQ"), t("topbar.discardOpen")],
+    update: () => [t("topbar.discardUpdateQ"), t("topbar.discardUpdate")],
+  };
+
+  function renderActions(busy, discard, update, focus, lang) {
+    const key = `${busy}|${discard}|${update}|${lang}`;
     if (key !== lastActionsKey) {
       lastActionsKey = key;
       actions.replaceChildren();
       if (discard) {
-        const isNew = discard === "new";
+        const [question, go] = DISCARD[discard]();
         actions.append(h("span", { class: "confirm-inline" },
-          h("span", { id: "discard-q" }, isNew ? t("topbar.discardNewQ") : t("topbar.discardOpenQ")),
+          h("span", { id: "discard-q" }, question),
           h("button", {
             type: "button", class: "btn btn-danger", disabled: busy, "data-fk": "discard-go", "aria-describedby": "discard-q",
             onclick: () => dispatch({ type: "confirmDiscard" }),
-          }, isNew ? t("topbar.discardNew") : t("topbar.discardOpen")),
+          }, go),
           h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "cancelConfirm" }) }, t("common.cancel")),
         ));
       } else {
+        // 新しい版をダウンロードし終えていたら、入れて起動し直すボタンを出す
+        if (update) {
+          actions.append(h("button", {
+            type: "button", class: "btn btn-primary", disabled: busy, title: t("topbar.updateTitle", { version: update }),
+            onclick: () => dispatch({ type: "applyUpdate" }),
+          }, t("topbar.update", { version: update })));
+        }
         // ほかの操作はメインメニュー。よく使う保存だけここに置く
         actions.append(h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "file", name: "save" }) }, t("menu.save")));
       }
@@ -102,11 +116,11 @@ export function mountTopbar(dispatch) {
   }
 
   return {
-    render({ engine: e, runtime, error, busy, discard, focus, lang }) {
+    render({ engine: e, runtime, error, busy, discard, update, focus, lang }) {
       renderStatus(e, lang);
       renderIo(e, busy);
       renderRuntime(e, runtime);
-      renderActions(busy, discard, focus, lang);
+      renderActions(busy, discard, update, focus, lang);
 
       const osc = $("#osc-status");
       const text = e?.osc?.enabled ? `OSC UDP ${e.osc.udpPort}` : t("topbar.oscOff");

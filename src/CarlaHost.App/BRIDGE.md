@@ -68,6 +68,7 @@ type Settings = {            // %APPDATA%\Chainlet\settings.json
   inputLeft: number; inputRight: number; outputLeft: number; outputRight: number;   // ラックの入出力につなぐデバイスのチャンネル（1 始まり、0 = なし）。既定 1 / 2 / 1 / 2
   theme: "auto" | "light" | "dark";   // 既定 "auto"（Windows の設定に従う）
   language: "auto" | "ja" | "en";     // 既定 "auto"（Windows の表示言語。対応していない言語なら en）。プロジェクトには入らない
+  checkForUpdates: boolean;  // 起動時に GitHub Releases で新しい版を探すか。既定 true。画面に項目は無い。プロジェクトには入らない
 };
 
 type Parameter = {
@@ -101,7 +102,8 @@ type PluginFile = {
 
 | cmd | args | result |
 |---|---|---|
-| `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl } }`（`app` は「このアプリについて」の表示用） |
+| `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl }, update: { version } | null }`（`app` は「このアプリについて」の表示用。`update` はダウンロードを終えた新しい版） |
+| `applyUpdate` | — | `null`（ダウンロード済みの新しい版を入れて起動し直す。ホストはこのあとウィンドウを閉じる。未保存の変更の確認はしないので、画面が先に聞く。準備のできた版が無ければエラー） |
 | `openDocument` | `{ name: "license" \| "notices" }` | `null`（同梱の `LICENSE.txt` / `THIRD-PARTY-NOTICES.txt` を既定のアプリで開く） |
 | `setTheme` | `{ theme }`（"auto" / "light" / "dark"。それ以外はエラー） | `Settings`（保存し、ページの配色（`prefers-color-scheme`）とタイトルバーをその場で切り替える） |
 | `setLanguage` | `{ language }`（"auto" / "ja" / "en"。それ以外はエラー） | `{ settings: Settings, language: "ja" \| "en" }`（保存し、C# の文言をその場で切り替える。`language` は "auto" を解決した実際の言語。ブラウザの入力欄の検証の文は WebView2 の起動時の言語のままで、次の起動から変わる） |
@@ -137,6 +139,7 @@ type PluginFile = {
 | `pluginStateChanged` | `{ pluginId, active, volume, dryWet, uiVisible }` | 有効・音量・Dry/Wet・画面表示の変化 |
 | `error` | `{ message }` | エンジンからのエラー |
 | `levels` | `{ rack: [inL, inR, outL, outR], plugins: [outL, outR][] }` | 音量ゲージ用のピーク値。線形 0〜1（1.0 で頭打ち）、前回送ってからの最大値。動作中に約 25 回/秒。`plugins` はラックの順。無音が続く間は 0 を 1 回送ったあと送らない |
+| `updateReady` | `{ version }` | 新しい版のダウンロードを終えたとき（インストールした Chainlet で、起動の約 10 秒後に 1 回だけ探す。`checkForUpdates` が false なら探さない） |
 | `runtime` | `{ load: number, xruns: number }` | 処理負荷（%、整数）と音切れの回数。動作中に約 1 秒ごと、変わったときだけ |
 
 ## OSC アドレス（UI の表示用）

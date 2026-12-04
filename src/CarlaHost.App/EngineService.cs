@@ -64,6 +64,12 @@ public sealed class EngineService : IDisposable
     /// <summary>BRIDGE のイベント（name, data）。UI スレッドで発火する。</summary>
     public event Action<string, object?>? EventRaised;
 
+    /// <summary>新しい版を探して入れる。</summary>
+    public UpdateService Updates { get; } = new(SourceUrl);
+
+    /// <summary>更新のためにアプリを終えてほしいとき。ウィンドウ側が、未保存の確認をせずに閉じる（確認は画面が済ませている）。</summary>
+    public event Action? ExitForUpdateRequested;
+
     public EngineService(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
@@ -81,6 +87,7 @@ public sealed class EngineService : IDisposable
             _settingsNotice = Strings.T("settings.unreadableNotice");
         }
         _engine.Callback += OnEngineCallback;
+        Updates.Ready += version => Raise("updateReady", new { version });
         _timer = new HighResolutionTicker(dispatcher, TimeSpan.FromMilliseconds(20), Tick);
     }
 
@@ -733,10 +740,33 @@ public sealed class EngineService : IDisposable
     public object GetState()
     {
         _lastRuntime = (-1, 0); // 画面が読み込み直されたら、負荷と音切れを送り直す
-        return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), app = new { version = AppVersion, sourceUrl = SourceUrl } };
+        return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), app = new { version = AppVersion, sourceUrl = SourceUrl }, update = Updates.ReadyVersion is { } v ? new { version = v } : null };
     }
 
     public const string SourceUrl = "https://github.com/khlizard/chainlet";
+
+    /// <summary>起動が落ち着いたころに、新しい版を 1 回だけ探す（設定で切っていれば何もしない）。UI スレッドから呼ぶ。</summary>
+    public async void BeginCheckForUpdates(TimeSpan delay)
+    {
+        if (!Settings.CheckForUpdates || !Updates.Enabled) return;
+        try
+        {
+            await Task.Delay(delay);
+            if (_disposed) return;
+            await Updates.CheckAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("更新の確認に失敗しました", ex);
+        }
+    }
+
+    /// <summary>ダウンロード済みの新しい版を入れて起動し直す。未保存の変更の確認は、画面が先に済ませる。</summary>
+    public void ApplyUpdate()
+    {
+        if (!Updates.ApplyAfterExit()) throw new InvalidOperationException(Strings.T("error.noUpdate"));
+        ExitForUpdateRequested?.Invoke();
+    }
 
     public static string AppVersion => typeof(EngineService).Assembly.GetName().Version?.ToString(3) ?? "?";
 

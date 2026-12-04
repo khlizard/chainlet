@@ -54,6 +54,7 @@ export function createMock(emit) {
     inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
     theme: "auto",
     language: "auto",
+    checkForUpdates: true,
   };
   let projectPath = null;
   let modified = false;
@@ -120,7 +121,9 @@ export function createMock(emit) {
   });
 
   const commands = {
-    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/khlizard/chainlet" } }),
+    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/khlizard/chainlet" }, update }),
+    // 本物のホストはこのあとウィンドウを閉じ、Velopack が更新して起動し直す
+    applyUpdate: () => { if (!update) throw new Error("No new version is ready to install"); console.info("mock: applyUpdate", update.version); return null; },
     openDocument: () => null,
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
     // 本物のホストと同じく、auto は表示言語（ここではブラウザの言語）から決める
@@ -203,6 +206,10 @@ export function createMock(emit) {
       plugins: plugins.map((p, i) => (p.active ? [v(i + 2), v(i + 2.3)] : [0, 0])),
     });
   }, 40);
+
+  // 新しい版（URL に ?update を付けたときだけ、少し後にダウンロードが終わったことにする）
+  let update = null;
+  if (new URLSearchParams(location.search).has("update")) setTimeout(() => { update = { version: "9.9.9" }; emit("updateReady", update); }, 1500);
 
   // 負荷と音切れ（約 1 秒ごと）
   setInterval(() => { if (running) emit("runtime", { load: 8 + Math.round(Math.abs(Math.sin(phase)) * 6), xruns }); }, 1000);

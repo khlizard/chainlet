@@ -190,6 +190,7 @@ public partial class MainWindow : Window
         {
             _service = new EngineService(Dispatcher);
             _service.ThemeChanged += OnThemeChanged;
+            _service.ExitForUpdateRequested += () => Dispatcher.BeginInvoke(() => { _exitForUpdate = true; Close(); });
             StateChanged += (_, _) => { if (_service is { } sv) sv.UiVisible = WindowState != WindowState.Minimized; };
             _bridge = new Bridge(_service);
         }
@@ -235,6 +236,7 @@ public partial class MainWindow : Window
                 {
                     core.NavigationCompleted -= OnFirstNavigation;
                     _service?.BeginStart();
+                    _service?.BeginCheckForUpdates(TimeSpan.FromSeconds(10));
                 }
                 core.NavigationCompleted += OnFirstNavigation;
                 // ホスト名は予約ドメイン .example にする（.local だと名前解決を待ってページの表示が約 2 秒遅れた）
@@ -265,10 +267,12 @@ public partial class MainWindow : Window
         _service?.BeginStart(); // 画面が出せなくても OSC で使えるようにエンジンは起動する
     }
 
+    private bool _exitForUpdate; // 更新のために閉じる（未保存の確認は画面が済ませた）
+
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         // 未保存の変更があれば確かめる。画面（WebView2）が動かなくても閉じられるように、標準のダイアログを使う
-        if (_service is { Modified: true } sv)
+        if (!_exitForUpdate && _service is { Modified: true } sv)
         {
             var answer = MessageBox.Show(this, Strings.T("close.unsavedQ"), Title,
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);

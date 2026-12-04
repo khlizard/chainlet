@@ -21,7 +21,6 @@ Download `ChainletApp-win-Setup.exe` from [Releases](https://github.com/khlizard
 Known limitations:
 
 - Only 64-bit (x64) VST3 / CLAP / VST2 plugins. 32-bit plugins cannot be loaded.
-- No automatic updates. Install new versions from Releases.
 - The log (`chainlet.log`) is in Japanese. Error text from Carla and from drivers is shown as is.
 
 ## Usage
@@ -39,6 +38,7 @@ Known limitations:
 - **Language**: Auto (Japanese if the Windows display language is Japanese, otherwise English) / 日本語 / English. It switches without restarting. Only the browser's own form validation messages change from the next start.
 - Projects are saved as `.chainlet`. A project holds the rack (plugins and their state) plus the driver, device, sample rate, buffer size, channels and OSC settings. Opening a project replaces these; theme, language and plugin folders stay. Carla `.carxp` files can also be opened (rack only).
 - Unsaved changes show "(unsaved changes)" after the project name, and you are asked before New, Open or closing the window. Changes received over OSC do not count as unsaved changes.
+- About 10 seconds after starting, Chainlet checks GitHub Releases once for a new version (installed copies only; it connects only to GitHub). If there is one, it downloads it in the background and shows "Update to <version>" at the top. Click it to update and restart (you are asked first if there are unsaved changes). If you quit without clicking, the new version is used from the next start. Set `checkForUpdates` to `false` in `settings.json` to turn this off.
 - Only one instance runs at a time. Starting a second one brings the running window to the front.
 
 ### If a plugin or driver crashes or hangs while loading
@@ -77,7 +77,7 @@ The OSC address of every parameter is shown in the window and can be copied.
 
 | Location | Contents |
 | --- | --- |
-| `%APPDATA%\Chainlet\settings.json` | Driver, device, channels, OSC ports, remote OSC, theme, language (`language`: `auto` / `ja` / `en`), client name, plugin folders, last project. If the file is broken, it is moved to `settings.<date>.bad.json` and defaults are used |
+| `%APPDATA%\Chainlet\settings.json` | Driver, device, channels, OSC ports, remote OSC, theme, language (`language`: `auto` / `ja` / `en`), update check (`checkForUpdates`: `true` / `false`), client name, plugin folders, last project. If the file is broken, it is moved to `settings.<date>.bad.json` and defaults are used |
 | `%LOCALAPPDATA%\Chainlet\WebView2` | WebView2 data |
 | `%LOCALAPPDATA%\Chainlet\vst3-classes.json` | Cache of the plugins inside VST3 files (deleted files are rebuilt) |
 | `%LOCALAPPDATA%\Chainlet\logs\` | `chainlet.log` (app) and `engine.log` (Carla engine output) |

@@ -17,9 +17,10 @@ const state = {
   plugins: [],
   runtime: null, // { load, xruns }
   app: null, // { version, sourceUrl }
+  update: null, // { version }：ダウンロードを終えた新しい版（押すと入れて起動し直す）
   error: null,
   selected: null, // { id, key }：ID は位置なので、同じ位置のプラグインが入れ替わったら外すために key も持つ
-  confirm: null, // { kind: "remove", id, key } | { kind: "discard", then: "new" | "open" }
+  confirm: null, // { kind: "remove", id, key } | { kind: "discard", then: "new" | "open" | "update" }
   op: null, // 実行中の操作の名前
   rackGen: 0, // ラックの構造（並び）が変わるたびに増える。古い構造のまま作られたつまみの送信を捨てる
   dialog: null, // "add" | "audio" | "about"
@@ -76,6 +77,7 @@ function render() {
     error: state.error,
     busy,
     discard: state.confirm?.kind === "discard" ? state.confirm.then : null,
+    update: state.update?.version ?? null,
     focus,
     lang: state.lang,
   });
@@ -219,6 +221,7 @@ async function loadState() {
     const s = await request("getState");
     state.settings = s.settings;
     state.app = s.app;
+    state.update = s.update ?? null;
     setEngine(s.engine);
     applyPlugins(s.plugins);
   } catch (e) {
@@ -289,6 +292,13 @@ function doOpen() {
     if (r.engine) setEngine(r.engine);
     applyPlugins(r.plugins);
     return true;
+  });
+}
+
+// 新しい版を入れて起動し直す。ホストがウィンドウを閉じるので、応答のあとは何もしない
+function doUpdate() {
+  return runOp("update", async () => {
+    await request("applyUpdate");
   });
 }
 
@@ -552,8 +562,19 @@ export function dispatch(intent) {
       const c = state.confirm;
       if (c?.kind !== "discard" || state.op) return false;
       state.confirm = null;
-      return c.then === "new" ? doNew() : doOpen();
+      return c.then === "new" ? doNew() : c.then === "open" ? doOpen() : doUpdate();
     }
+    case "applyUpdate":
+      // 未保存の変更があれば、新規・開くと同じく捨ててよいかを先に聞く
+      if (state.op || state.dialog || !state.update) return false;
+      if (state.engine?.modified) {
+        state.confirm = { kind: "discard", then: "update" };
+        state.focus = "discard-go";
+        invalidate();
+        return true;
+      }
+      state.confirm = null;
+      return doUpdate();
 
     // トップバー
     case "toggleIo": {
@@ -705,6 +726,10 @@ export function startPresenter(v, lang) {
     invalidate();
   });
   onHost("error", (d) => showError(d?.message || t("error.unknown")));
+  onHost("updateReady", (d) => {
+    state.update = d?.version ? { version: d.version } : null;
+    invalidate();
+  });
   render();
   loadState();
 }

@@ -37,6 +37,10 @@
   "topbar.discardOpenQ": "Discard unsaved changes and open another project.",
   "topbar.discardNew": "Discard and start new",
   "topbar.discardOpen": "Discard and open",
+  "topbar.discardUpdateQ": "Discard unsaved changes, update and restart.",
+  "topbar.discardUpdate": "Discard and update",
+  "topbar.update": "Update to {version}",
+  "topbar.updateTitle": "Install version {version} and restart Chainlet",
   "topbar.oscOff": "OSC off",
   "topbar.oscAria": "{status}, show OSC info",
   "topbar.project": "Project: {name}",
@@ -81,6 +85,7 @@
   "error.loadFailed": "Failed to load: {reason}",
   "error.unexpected": "An unexpected error occurred (see the log for details)",
   "error.unknownCommand": "Unknown command: {command}",
+  "error.noUpdate": "No new version is ready to install",
 
   "rack.title": "Plugin Rack",
   "rack.selected": " (selected)",

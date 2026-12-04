@@ -96,6 +96,7 @@ public sealed class Bridge
             case "setRackActive": _service.SetRackActive(Str(a, "target"), Bool(a, "active")); return null;
             case "clearXruns": _service.ClearXruns(); return null;
             case "openDocument": _service.OpenDocument(Str(a, "name")); return null;
+            case "applyUpdate": _service.ApplyUpdate(); return null;
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
                 return _service.SetPluginFolders(StrArray(a, "folders"));
