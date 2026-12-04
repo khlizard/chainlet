@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        FitToWorkArea();
         // 画面が出るまでの背景を、ページの背景色（tokens.css の --bg）に合わせてちらつきを抑える
         var settings = SettingsStore.Load(SettingsStore.DefaultPath);
         _theme = settings.Theme;
@@ -27,6 +28,14 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => ApplyTheme(); // タイトルバーはウィンドウハンドルができてから
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         StartActivationListener();
+    }
+
+    // 既定の大きさ（MainWindow.xaml）が小さい画面からはみ出さないよう、主画面の作業領域に収めて中央に出す
+    private void FitToWorkArea()
+    {
+        var area = SystemParameters.WorkArea;
+        (Width, Height, MinWidth, MinHeight) = WindowFit.Fit(Width, Height, MinWidth, MinHeight, area.Width, area.Height);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
     }
 
     private volatile bool _closed;
