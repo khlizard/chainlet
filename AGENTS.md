@@ -9,6 +9,7 @@
 - `src/CarlaHost.Interop/`：エンジン DLL の C# ラッパー
 - `src/CarlaHost.Core/`：設定・プロジェクト・ファイル処理（WPF に依存しない）
 - `src/CarlaHost.App/`：WPF + WebView2 のアプリ。画面は `wwwroot/`
+  - Tauri でなく .NET にしたのは、C++ のエンジン DLL を P/Invoke で呼び、そのスレッドからのコールバックを受けやすく、画面のスレッドが止まっても WPF のダイアログを出せるから
   - 画面の状態とホストへの要求は `wwwroot/js/presenter.js` だけが持つ。ほかのビューは props で描き、操作を `dispatch` に渡すだけ
   - ブラウザだけで試すときは `wwwroot` を HTTP で配ると `js/mock.js` が仮のホストになる
 - `tests/CarlaHost.Tests/`：xUnit のテスト
