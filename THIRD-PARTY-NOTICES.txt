@@ -154,7 +154,14 @@ https://github.com/dotnet/runtime
 License: MIT
 
 
-MIT license text (SFZero, Velopack, .NET runtime; RtAudio and RtMidi use the
+WPF (Windows Presentation Foundation, bundled with the .NET runtime)
+--------------------------------------------------------------------
+Copyright (c) .NET Foundation and Contributors
+https://github.com/dotnet/wpf
+License: MIT
+
+
+MIT license text (SFZero, Velopack, .NET runtime, WPF; RtAudio and RtMidi use the
 same grant with an added, non-binding request to send modifications upstream)
 -----------------------------------------------------------------------------
 Permission is hereby granted, free of charge, to any person obtaining a copy

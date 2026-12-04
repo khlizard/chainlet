@@ -3,6 +3,22 @@
 版ごとの変更。リリースの説明には、その版の節を使う。
 Changes in each version. The section for a version is used as its release notes.
 
+## 0.5.1
+
+### 日本語
+
+アプリの動作は 0.5.0 と同じ。自動更新を確かめるために出した版。
+
+- 同梱の THIRD-PARTY-NOTICES.txt に WPF（.NET に含まれる画面の部品）を足した
+- 同じ文書で、Carla からの変更点の場所を docs/development.md に直した
+
+### English
+
+The app works the same as 0.5.0. This version was released to check automatic updates.
+
+- The bundled THIRD-PARTY-NOTICES.txt now lists WPF (the UI framework included with .NET)
+- The same file now points to docs/development.md for the changes made to Carla
+
 ## 0.5.0
 
 ### 日本語
