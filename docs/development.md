@@ -116,3 +116,4 @@ GitHub Actions で出す。配るものは手元でなく CI で作る（毎回�
 - MSVC でビルドしたときの処理負荷（DSP load）の計算を修正（本家はミリ秒の時刻をマイクロ秒として扱い、負荷がほぼ 0% になる）
 - エンジンオプション `ENGINE_OPTION_AUDIO_BUFFER_SIZE` に 0 を渡せるようにする。ASIO ではドライバが推奨するバッファサイズで開き、ほかのドライバでは 512 として扱う
 - lilv 関連のシンボリックリンクを実ファイルに置き換え
+- サブモジュール `source/native-plugins/external`（Carla-Plugins）は取り込んでいない（Chainlet では使わない）
