@@ -1,7 +1,8 @@
 import { h, $ } from "./dom.js";
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 
-// メインメニュー。ファイル操作・オーディオ設定・テーマ・このアプリについて。受け身のビュー。
+// メインメニュー。ファイル操作・オーディオ設定・テーマ・言語・このアプリについて。受け身のビュー。
 // 開くのはボタン（popovertarget）、外側クリック・Esc で閉じるのはポップオーバーに任せ、開閉の状態は Presenter に知らせる。
 // 項目とショートカットは意図として Presenter に渡すだけ（受け付けるか、閉じるかは Presenter が決める）
 
@@ -13,7 +14,10 @@ const SHORTCUTS = {
   saveAs: { key: "s", shift: true, label: "Ctrl+Shift+S", aria: "Control+Shift+S" },
 };
 
-const THEMES = [["auto", "自動"], ["light", "ライト"], ["dark", "ダーク"]];
+// 表示名は描くときに訳す（キーは文字列リテラルで書く）
+const THEMES = () => [["auto", t("menu.themeAuto")], ["light", t("menu.themeLight")], ["dark", t("menu.themeDark")]];
+// 言語の名前は、どの言語の画面でもその言語で書く（読めない言語の画面からでも戻れるように）
+const LANGUAGE_ITEMS = () => [["auto", t("menu.languageAuto")], ["ja", "日本語"], ["en", "English"]]; // i18n-ok
 
 export function mountMenu(dispatch) {
   const m = $("#main-menu");
@@ -54,32 +58,36 @@ export function mountMenu(dispatch) {
     }, h("span", { class: "menu-check", "aria-hidden": "true" }), h("span", { class: "menu-label" }, label), sc && h("span", { class: "menu-key", "aria-hidden": "true" }, sc.label));
   }
 
-  // テーマはその場で切り替え、メニューは開いたままにする（違いを見比べられるように）
-  function themeItem(value, label, theme) {
+  // テーマと言語はその場で切り替え、メニューは開いたままにする（違いを見比べられるように）
+  function radioItem(label, checked, intent, lang) {
     return h("button", {
-      type: "button", role: "menuitemradio", class: "menu-item", tabindex: "-1",
-      "aria-checked": theme === value ? "true" : "false",
-      onclick: () => dispatch({ type: "setTheme", theme: value }),
+      type: "button", role: "menuitemradio", class: "menu-item", tabindex: "-1", lang,
+      "aria-checked": checked ? "true" : "false",
+      onclick: () => dispatch(intent),
     }, h("span", { class: "menu-check", "aria-hidden": "true" }, icon("check")), h("span", { class: "menu-label" }, label));
   }
 
-  function build(busy, theme) {
+  function build(busy, theme, language) {
     const focused = items().indexOf(document.activeElement);
     m.replaceChildren(
-      item("新規", { type: "file", name: "new" }, { shortcut: "new", disabled: busy }),
-      item("開く…", { type: "file", name: "open" }, { shortcut: "open", disabled: busy }),
-      item("保存", { type: "file", name: "save" }, { shortcut: "save", disabled: busy }),
-      item("名前を付けて保存…", { type: "file", name: "saveAs" }, { shortcut: "saveAs", disabled: busy }),
+      item(t("menu.new"), { type: "file", name: "new" }, { shortcut: "new", disabled: busy }),
+      item(t("menu.open"), { type: "file", name: "open" }, { shortcut: "open", disabled: busy }),
+      item(t("menu.save"), { type: "file", name: "save" }, { shortcut: "save", disabled: busy }),
+      item(t("menu.saveAs"), { type: "file", name: "saveAs" }, { shortcut: "saveAs", disabled: busy }),
       h("div", { role: "separator", class: "menu-sep" }),
-      item("オーディオ設定…", { type: "openAudio" }, { disabled: busy }),
+      item(t("menu.audio"), { type: "openAudio" }, { disabled: busy }),
       h("div", { role: "group", "aria-labelledby": "menu-theme-h" },
-        h("div", { class: "menu-heading", id: "menu-theme-h" }, "テーマ"),
-        THEMES.map(([value, label]) => themeItem(value, label, theme)),
+        h("div", { class: "menu-heading", id: "menu-theme-h" }, t("menu.theme")),
+        THEMES().map(([value, label]) => radioItem(label, theme === value, { type: "setTheme", theme: value })),
+      ),
+      h("div", { role: "group", "aria-labelledby": "menu-lang-h" },
+        h("div", { class: "menu-heading", id: "menu-lang-h" }, t("menu.language")),
+        LANGUAGE_ITEMS().map(([value, label]) => radioItem(label, language === value, { type: "setLanguage", language: value }, value === "auto" ? null : value)),
       ),
       h("div", { role: "separator", class: "menu-sep" }),
-      item("このアプリについて…", { type: "openAbout" }),
+      item(t("menu.about"), { type: "openAbout" }),
     );
-    if (focused >= 0) items()[focused]?.focus(); // テーマを切り替えても、選んでいた項目にフォーカスを残す
+    if (focused >= 0) items()[focused]?.focus(); // テーマや言語を切り替えても、選んでいた項目にフォーカスを残す
   }
 
   m.addEventListener("toggle", (e) => {
@@ -122,11 +130,11 @@ export function mountMenu(dispatch) {
   });
 
   return {
-    render({ open, busy, theme }) {
-      const key = `${busy}|${theme}`;
+    render({ open, busy, theme, language, lang }) {
+      const key = `${busy}|${theme}|${language}|${lang}`;
       if (key !== lastKey) {
         lastKey = key;
-        build(busy, theme);
+        build(busy, theme, language);
       }
       if (!open && m.matches(":popover-open")) m.hidePopover();
     },

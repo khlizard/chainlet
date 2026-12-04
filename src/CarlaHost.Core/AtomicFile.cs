@@ -19,8 +19,8 @@ public static class AtomicFile
         Directory.CreateDirectory(dir);
         // 置き換えられない相手（フォルダ・読み取り専用）は、待たずにすぐ分かる形で失敗させる
         FileAttributes? existing = File.Exists(full) ? File.GetAttributes(full) : null;
-        if (Directory.Exists(full)) throw new IOException("同じ名前のフォルダがあるため保存できません: " + full);
-        if (existing is { } a && a.HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException("読み取り専用のファイルのため保存できません: " + full);
+        if (Directory.Exists(full)) throw new IOException(Strings.T("file.folderExists", ("path", full)));
+        if (existing is { } a && a.HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException(Strings.T("file.readOnly", ("path", full)));
         string tmp = Path.Combine(dir, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
         var encoding = new UTF8Encoding(false);
         try

@@ -1,5 +1,6 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
+using CarlaHost.Core;
 
 namespace CarlaHost.App;
 
@@ -15,7 +16,10 @@ internal static class CrashInfo
     public sealed record Crash(string Module, string Code)
     {
         public bool IsGeneric => GenericModules.Contains(Module);
-        public override string ToString() => $"{Module}（例外コード 0x{Code}）";
+        public override string ToString() => $"{Module}（例外コード 0x{Code}）"; // ログ用
+
+        /// <summary>画面に出す説明（今の言語）。</summary>
+        public string Describe() => Strings.T("recover.crashModule", ("module", Module), ("code", Code));
     }
 
     /// <summary>プロセス pid の Chainlet.exe が sinceUtc 以降に落ちた記録。見つからない・読めないときは null。</summary>

@@ -1,5 +1,6 @@
 import { h, $, baseName, latencyMs, focusKey } from "./dom.js";
 import { meterEl } from "./meters.js";
+import { t, tn } from "./i18n.js";
 
 // 上の帯：エンジンの状態、入力・出力の ON/OFF、負荷と音切れ、OSC、プロジェクト名、保存、エラーバー。
 // 受け身のビュー。props で描き、押された操作は dispatch に渡すだけ
@@ -29,20 +30,20 @@ export function mountTopbar(dispatch) {
   let lastStatusKey = "";
   let lastActionsKey = "";
 
-  function renderStatus(e) {
-    const key = JSON.stringify([e?.starting, e?.running, e?.driver, e?.device, e?.sampleRate, e?.bufferSize]);
+  function renderStatus(e, lang) {
+    const key = JSON.stringify([lang, e?.starting, e?.running, e?.driver, e?.device, e?.sampleRate, e?.bufferSize]);
     if (key === lastStatusKey) return;
     lastStatusKey = key;
     status.replaceChildren();
     if (!e) {
-      status.append(h("span", { class: "run-state" }, "起動中"));
+      status.append(h("span", { class: "run-state" }, t("engine.starting")));
       return;
     }
     const lat = latencyMs(e);
     const parts = [
-      h("span", { class: "run-state" }, e.starting ? "起動中" : e.running ? "動作中" : "停止中"),
-      h("span", null, e.driver || "ドライバ未設定"),
-      h("span", null, e.device || "既定デバイス"),
+      h("span", { class: "run-state" }, e.starting ? t("engine.starting") : e.running ? t("engine.running") : t("engine.stopped")),
+      h("span", null, e.driver || t("engine.noDriver")),
+      h("span", null, e.device || t("engine.defaultDevice")),
     ];
     if (e.running) {
       parts.push(
@@ -58,62 +59,62 @@ export function mountTopbar(dispatch) {
   }
 
   function renderIo(e, busy) {
-    for (const [target, key, label] of [["input", "inputActive", "入力"], ["output", "outputActive", "出力"]]) {
+    for (const [target, key, label] of [["input", "inputActive", t("topbar.input")], ["output", "outputActive", t("topbar.output")]]) {
       const btn = io[target];
       const active = e?.[key] !== false;
       btn.disabled = !e?.running || busy;
       btn.textContent = active ? "ON" : "OFF";
       btn.setAttribute("aria-checked", active ? "true" : "false");
-      btn.setAttribute("aria-label", `${label} ${active ? "ON" : "OFF（無音）"}`);
+      btn.setAttribute("aria-label", active ? t("topbar.ioOnAria", { name: label }) : t("topbar.ioOffAria", { name: label }));
     }
   }
 
   function renderRuntime(e, r) {
     runtimeBox.hidden = !e?.running || !r;
     if (runtimeBox.hidden) return;
-    loadText.textContent = `負荷 ${r.load}%`;
-    xrunBtn.textContent = `音切れ ${r.xruns} 回`;
-    xrunBtn.setAttribute("aria-label", `音切れ ${r.xruns} 回。押すと 0 に戻す`);
+    loadText.textContent = t("topbar.load", { load: r.load });
+    xrunBtn.textContent = tn("topbar.xruns", r.xruns);
+    xrunBtn.setAttribute("aria-label", tn("topbar.xrunsAria", r.xruns));
     xrunBtn.disabled = r.xruns === 0;
   }
 
-  function renderActions(busy, discard, focus) {
-    const key = `${busy}|${discard}`;
+  function renderActions(busy, discard, focus, lang) {
+    const key = `${busy}|${discard}|${lang}`;
     if (key !== lastActionsKey) {
       lastActionsKey = key;
       actions.replaceChildren();
       if (discard) {
         const isNew = discard === "new";
         actions.append(h("span", { class: "confirm-inline" },
-          h("span", { id: "discard-q" }, isNew ? "未保存の変更を捨てて、新規にします。" : "未保存の変更を捨てて、別のプロジェクトを開きます。"),
+          h("span", { id: "discard-q" }, isNew ? t("topbar.discardNewQ") : t("topbar.discardOpenQ")),
           h("button", {
             type: "button", class: "btn btn-danger", disabled: busy, "data-fk": "discard-go", "aria-describedby": "discard-q",
             onclick: () => dispatch({ type: "confirmDiscard" }),
-          }, isNew ? "捨てて新規にする" : "捨てて開く"),
-          h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "cancelConfirm" }) }, "キャンセル"),
+          }, isNew ? t("topbar.discardNew") : t("topbar.discardOpen")),
+          h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "cancelConfirm" }) }, t("common.cancel")),
         ));
       } else {
         // ほかの操作はメインメニュー。よく使う保存だけここに置く
-        actions.append(h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "file", name: "save" }) }, "保存"));
+        actions.append(h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "file", name: "save" }) }, t("menu.save")));
       }
     }
     focusKey(actions, focus);
   }
 
   return {
-    render({ engine: e, runtime, error, busy, discard, focus }) {
-      renderStatus(e);
+    render({ engine: e, runtime, error, busy, discard, focus, lang }) {
+      renderStatus(e, lang);
       renderIo(e, busy);
       renderRuntime(e, runtime);
-      renderActions(busy, discard, focus);
+      renderActions(busy, discard, focus, lang);
 
       const osc = $("#osc-status");
-      const text = e?.osc?.enabled ? `OSC UDP ${e.osc.udpPort}` : "OSC 無効";
+      const text = e?.osc?.enabled ? `OSC UDP ${e.osc.udpPort}` : t("topbar.oscOff");
       osc.textContent = text;
-      osc.setAttribute("aria-label", `${text}、OSC の情報を表示`);
+      osc.setAttribute("aria-label", t("topbar.oscAria", { status: text }));
 
-      const name = e?.projectPath ? `プロジェクト: ${baseName(e.projectPath)}` : "";
-      $("#project-name").textContent = e?.modified ? `${name}（未保存の変更あり）` : name;
+      const name = e?.projectPath ? t("topbar.project", { name: baseName(e.projectPath) }) : "";
+      $("#project-name").textContent = e?.modified ? t("topbar.projectModified", { name }) : name;
 
       $("#error-bar").hidden = !error;
       $("#error-text").textContent = error || "";

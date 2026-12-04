@@ -1,3 +1,5 @@
+using CarlaHost.Core;
+
 namespace CarlaHost.App;
 
 // BRIDGE.md の型。System.Text.Json の camelCase で送出する。
@@ -17,6 +19,9 @@ public sealed record ParameterDto(
 public sealed record PluginDto(
     int Id, string Name, string Label, string Maker, string Type, string Filename,
     bool HasCustomUi, bool UiVisible, bool Active, double Volume, double DryWet, List<ParameterDto> Parameters);
+
+/// <summary>setLanguage の応答。Language は決まった言語（設定が "auto" でも "ja" / "en"）。</summary>
+public sealed record LanguageDto(AppSettings Settings, string Language);
 
 public sealed record DriverDto(int Index, string Name, List<string> Devices);
 

@@ -1,4 +1,5 @@
-import { $, bindDialog, fillSelect } from "./dom.js";
+import { h, $, bindDialog, fillSelect } from "./dom.js";
+import { t } from "./i18n.js";
 
 // オーディオ設定のダイアログ。受け身のビュー。
 // 選択肢（ドライバ・デバイス・レート・バッファ・入出力チャンネル）と初期値は Presenter が渡す。
@@ -21,6 +22,8 @@ export function mountAudio(dispatch) {
   let lastForm = null;
   let lastVersion = -1;
   let lastRouting = null;
+  let lastError = null;
+  let lastLang = null;
 
   // OSC を切ったら、ポートなどの欄を触れないようにする（入力欄どうしの見た目の連動）
   function syncOsc() {
@@ -73,7 +76,7 @@ export function mountAudio(dispatch) {
           lastVersion = -1;
         }
         // ドライバを変えた・レートとバッファの一覧が届いたときに、選択肢を入れ直す
-        if (p.formVersion !== lastVersion) {
+        if (p.formVersion !== lastVersion || p.lang !== lastLang) {
           lastVersion = p.formVersion;
           fillSelect(driver, p.drivers, p.form.driver);
           fillSelect(device, p.devices, p.form.device);
@@ -81,7 +84,7 @@ export function mountAudio(dispatch) {
           fillSelect(buffer, p.buffers, p.form.buffer);
         }
       }
-      const routingKey = JSON.stringify(p.routing);
+      const routingKey = JSON.stringify([p.lang, p.routing]);
       if (routingKey !== lastRouting) {
         lastRouting = routingKey;
         for (const [sel, key] of ROUTING) fillSelect($(sel), p.routing[key].options, p.routing[key].value);
@@ -92,12 +95,16 @@ export function mountAudio(dispatch) {
       $("#audio-fields").disabled = p.applying;
       const btn = $("#audio-apply");
       btn.disabled = !p.canApply || p.applying;
-      btn.textContent = p.applying ? "適用中…" : "適用";
+      btn.textContent = p.applying ? t("audio.applying") : t("audio.apply");
       if (p.applying) btn.setAttribute("aria-busy", "true");
       else btn.removeAttribute("aria-busy");
       const err = $("#audio-error");
       err.hidden = !p.error;
-      err.textContent = p.error || "";
+      if (p.error !== lastError || p.lang !== lastLang) {
+        lastError = p.error;
+        err.replaceChildren(...(p.error ? [h("span", { class: "form-error-label" }, t("audio.errorLabel")), p.error] : []));
+      }
+      lastLang = p.lang;
       if (!p.applying) syncOsc();
 
       setOpen(p.open);

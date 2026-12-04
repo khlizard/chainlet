@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 
 export const DEFAULT_CLIENT = "Chainlet";
 
@@ -62,11 +63,11 @@ export function bindDialog(dlg, closeBtn, dispatch, name) {
   };
 }
 
-/** select の選択肢を入れ直す。current が無ければ「（一覧にありません）」として足す。 */
+/** select の選択肢を入れ直す。current が一覧に無ければ、そう書き添えて足す。 */
 export function fillSelect(select, options, current) {
   select.replaceChildren();
   const list = [...options];
-  if (current != null && !list.some((o) => o.value === current)) list.push({ value: current, label: `${current}（一覧にありません）` });
+  if (current != null && !list.some((o) => o.value === current)) list.push({ value: current, label: t("common.notInList", { value: current }) });
   for (const o of list) {
     const opt = document.createElement("option");
     opt.value = o.value;

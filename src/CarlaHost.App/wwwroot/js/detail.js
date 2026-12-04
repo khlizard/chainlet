@@ -1,12 +1,13 @@
 import { h, $, throttle, fmtNum, pct } from "./dom.js";
 import { oscLine, oscPanel } from "./osc.js";
+import { t } from "./i18n.js";
 
 // 選んだプラグインの詳細（音量・Dry/Wet・パラメータ）。受け身のビュー。
 // 選んだプラグインとパラメータの構成が同じなら作り直さず、値だけを書き換える（作り直すとドラッグとフォーカスが切れる）
 
 function withUnit(text, unit) {
-  const t = text ?? "";
-  return unit && !t.includes(unit) ? `${t} ${unit}`.trim() : t;
+  const s = text ?? "";
+  return unit && !s.includes(unit) ? `${s} ${unit}`.trim() : s;
 }
 
 /*
@@ -18,17 +19,17 @@ function controlRow(cfg) {
   let dragging = false;
 
   const out = h("output", { class: "param-text", for: inputId }, withUnit(cfg.text, cfg.unit));
-  const osc = oscLine(cfg.address(cfg.value), `${cfg.name} の OSC アドレスをコピー`, cfg.onCopyFailed);
+  const osc = oscLine(cfg.address(cfg.value), t("detail.copyAddress", { name: cfg.name }), cfg.onCopyFailed);
   const sender = throttle((v) => cfg.send(v), 33);
 
   let input;
   let shownText = null;
   const showText = (text) => {
-    const t = withUnit(text, cfg.unit);
-    if (t === shownText) return; // 同じなら DOM を書かない（描画のたびに全行で呼ばれる）
-    shownText = t;
-    out.textContent = t;
-    if (cfg.kind !== "checkbox") input.setAttribute("aria-valuetext", t);
+    const s = withUnit(text, cfg.unit);
+    if (s === shownText) return; // 同じなら DOM を書かない（描画のたびに全行で呼ばれる）
+    shownText = s;
+    out.textContent = s;
+    if (cfg.kind !== "checkbox") input.setAttribute("aria-valuetext", s);
   };
   if (cfg.kind === "checkbox") {
     input = h("input", { type: "checkbox", id: inputId });
@@ -84,7 +85,7 @@ export function mountDetail(dispatch) {
   let lastKey = null;
   let lastPluginKey = null;
   let filterText = "";
-  const onCopyFailed = () => dispatch({ type: "error", message: "クリップボードにコピーできませんでした" });
+  const onCopyFailed = () => dispatch({ type: "error", message: t("detail.copyFailed") });
 
   function build({ plugin, rackGen, client }) {
     rows = new Map();
@@ -102,19 +103,19 @@ export function mountDetail(dispatch) {
         activeTag));
 
     const vol = controlRow({
-      ...common, key: "volume", name: "音量", kind: "range", min: 0, max: 1.27, step: 0.01, value: plugin.volume,
-      text: pct(plugin.volume), localText: pct, unit: "", rangeNote: "0〜127 %",
+      ...common, key: "volume", name: t("detail.volume"), kind: "range", min: 0, max: 1.27, step: 0.01, value: plugin.volume,
+      text: pct(plugin.volume), localText: pct, unit: "", rangeNote: t("detail.range", { min: 0, max: "127 %" }),
       address: (v) => `${base}/set_volume ${fmtNum(v)}`, send: send("volume"),
     });
     const dw = controlRow({
       ...common, key: "drywet", name: "Dry/Wet", kind: "range", min: 0, max: 1, step: 0.01, value: plugin.dryWet,
-      text: pct(plugin.dryWet), localText: pct, unit: "", rangeNote: "0〜100 %",
+      text: pct(plugin.dryWet), localText: pct, unit: "", rangeNote: t("detail.range", { min: 0, max: "100 %" }),
       address: (v) => `${base}/set_drywet ${fmtNum(v)}`, send: send("drywet"),
     });
     rows.set("volume", vol);
     rows.set("drywet", dw);
     const mix = h("section", { "aria-labelledby": "mix-h" },
-      h("div", { class: "section-head" }, h("h3", { id: "mix-h" }, "音量と Dry/Wet")),
+      h("div", { class: "section-head" }, h("h3", { id: "mix-h" }, t("detail.mix"))),
       h("ul", { class: "param-list" }, vol.el, dw.el));
 
     const params = plugin.parameters || [];
@@ -124,7 +125,7 @@ export function mountDetail(dispatch) {
         ...common, key: `param-${p.id}`, name: p.name, unit: p.unit, text: p.text, value: p.value,
         kind: p.isBoolean ? "checkbox" : "range", min: p.min, max: p.max,
         step: p.isInteger ? 1 : "any",
-        rangeNote: p.isBoolean ? "" : `${fmtNum(p.min)}〜${fmtNum(p.max)}`,
+        rangeNote: p.isBoolean ? "" : t("detail.range", { min: fmtNum(p.min), max: fmtNum(p.max) }),
         address: (v) => `${base}/set_parameter_value ${p.id} ${fmtNum(v)}`,
         send: send("param", { paramId: p.id }),
       });
@@ -132,7 +133,7 @@ export function mountDetail(dispatch) {
       list.append(row.el);
     }
 
-    const empty = h("p", { class: "muted", hidden: true, role: "status" }, "該当するパラメータがありません。");
+    const empty = h("p", { class: "muted", hidden: true, role: "status" }, t("detail.noMatch"));
     const apply = () => {
       const q = filterText.trim().toLowerCase();
       let shown = 0;
@@ -144,17 +145,17 @@ export function mountDetail(dispatch) {
       empty.hidden = shown > 0 || params.length === 0;
     };
 
-    const headRow = h("div", { class: "section-head" }, h("h3", { id: "params-h" }, `パラメータ（${params.length}）`));
+    const headRow = h("div", { class: "section-head" }, h("h3", { id: "params-h" }, t("detail.parameters", { count: params.length })));
     if (params.length > 12) {
       const search = h("input", { type: "search", id: "param-search", autocomplete: "off" });
       search.value = filterText;
       search.addEventListener("input", () => { filterText = search.value; apply(); });
-      headRow.append(h("div", { class: "field" }, h("label", { for: "param-search" }, "絞り込み"), search));
+      headRow.append(h("div", { class: "field" }, h("label", { for: "param-search" }, t("detail.filter")), search));
     }
     apply();
 
     const paramSec = h("section", { "aria-labelledby": "params-h" }, headRow,
-      params.length ? list : h("p", { class: "muted" }, "入力パラメータがありません。"), empty);
+      params.length ? list : h("p", { class: "muted" }, t("detail.noParameters")), empty);
     return h("div", { class: "detail-inner" }, head, mix, paramSec);
   }
 
@@ -181,10 +182,10 @@ export function mountDetail(dispatch) {
     const inner = h("div", { class: "detail-inner" });
     if (!hasPlugins) {
       inner.append(h("div", { class: "empty" },
-        h("p", null, "プラグインを追加するとパラメータを操作できます。"),
-        h("button", { type: "button", class: "btn btn-primary", onclick: () => dispatch({ type: "openAdd" }) }, "プラグインを追加")));
+        h("p", null, t("detail.emptyRack")),
+        h("button", { type: "button", class: "btn btn-primary", onclick: () => dispatch({ type: "openAdd" }) }, t("add.title"))));
     } else {
-      inner.append(h("p", null, "左のラックからプラグインを選択"));
+      inner.append(h("p", null, t("detail.selectHint")));
     }
     inner.append(oscPanel(engine, client, onCopyFailed));
     return inner;
@@ -192,11 +193,11 @@ export function mountDetail(dispatch) {
 
   return {
     render(props) {
-      const { plugin, rackGen, hasPlugins, engine, client } = props;
+      const { plugin, rackGen, hasPlugins, engine, client, lang } = props;
       const osc = [engine?.osc?.enabled, engine?.osc?.urlUdp, engine?.osc?.urlTcp];
       const key = plugin
-        ? JSON.stringify([rackGen, plugin.id, plugin.name, plugin.type, plugin.maker, client]) + (plugin.parameters ? paramSig(plugin.parameters) : "")
-        : JSON.stringify([null, hasPlugins, client, osc]);
+        ? JSON.stringify([lang, rackGen, plugin.id, plugin.name, plugin.type, plugin.maker, client]) + (plugin.parameters ? paramSig(plugin.parameters) : "")
+        : JSON.stringify([lang, null, hasPlugins, client, osc]);
       if (key !== lastKey) {
         lastKey = key;
         const pluginKey = plugin ? `${plugin.id}\n${plugin.name}` : null;

@@ -212,7 +212,7 @@ input:disabled, select:disabled { color: var(--muted); }
   color: var(--muted);
 }
 .rack-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.selected .rack-name::after { content: "（選択中）"; font-weight: 400; font-size: var(--fs-small); color: var(--accent); }
+.rack-selected { font-weight: 400; font-size: var(--fs-small); color: var(--accent); }
 .rack-maker { font-size: var(--fs-small); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .rack-list .meter { display: flex; padding: 0 var(--space-2) var(--space-1) 40px; }
 .rack-list .meter-bars { flex: 1 1 auto; width: auto; }
@@ -298,7 +298,7 @@ dialog.dialog-narrow { width: min(440px, calc(100vw - 48px)); }
 .field-group { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .dialog-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); }
 .form-error { flex: 1; color: var(--danger); overflow-wrap: anywhere; }
-.form-error::before { content: "エラー: "; font-weight: 600; }
+.form-error-label { font-weight: 600; }
 
 .add-actions { display: flex; gap: var(--space-2); }
 .add-list { min-height: 96px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }

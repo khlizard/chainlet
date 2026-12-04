@@ -1,6 +1,7 @@
 import { h, $, iconButton, textButton, focusKey } from "./dom.js";
 import { icon } from "./icons.js";
 import { meterEl } from "./meters.js";
+import { t } from "./i18n.js";
 
 // プラグインラック。受け身のビュー。
 // 並び・選択・削除の確認が変わったときだけ作り直し、ON/OFF と「画面を開く/閉じる」はその場で書き換える
@@ -21,7 +22,7 @@ export function mountRack(dispatch) {
     },
     h("span", { class: "rack-main" },
       h("span", { class: "rack-index num" }, p.id),
-      h("span", { class: "rack-name" }, p.name),
+      h("span", { class: "rack-name" }, p.name, selected ? h("span", { class: "rack-selected" }, t("rack.selected")) : null),
       h("span", { class: "tag" }, p.type),
       p.maker ? h("span", { class: "rack-maker" }, p.maker) : null));
 
@@ -29,12 +30,12 @@ export function mountRack(dispatch) {
     if (confirmId === p.id) {
       const q = `rm-q-${p.id}`;
       actions.append(
-        h("span", { id: q }, "このプラグインを削除しますか？"),
+        h("span", { id: q }, t("rack.removeQ")),
         h("button", {
           type: "button", class: "btn btn-danger", "data-fk": fk("rm-go"), "aria-describedby": q,
           onclick: () => dispatch({ type: "confirmRemove" }),
-        }, "削除する"),
-        textButton("キャンセル", () => dispatch({ type: "cancelConfirm" }), { "data-fk": fk("rm-cancel") }),
+        }, t("rack.removeGo")),
+        textButton(t("common.cancel"), () => dispatch({ type: "cancelConfirm" }), { "data-fk": fk("rm-cancel") }),
       );
     } else {
       const on = h("button", {
@@ -49,9 +50,9 @@ export function mountRack(dispatch) {
       }
       toggles.set(p.id, { on, ui });
       actions.append(
-        iconButton("chevron-up", `${p.name} を上へ移動`, () => dispatch({ type: "move", id: p.id, dir: "up" }), { disabled: index === 0, "data-fk": fk("up") }),
-        iconButton("chevron-down", `${p.name} を下へ移動`, () => dispatch({ type: "move", id: p.id, dir: "down" }), { disabled: index === count - 1, "data-fk": fk("down") }),
-        iconButton("trash-2", `${p.name} を削除`, () => dispatch({ type: "askRemove", id: p.id }), { "data-fk": fk("rm") }),
+        iconButton("chevron-up", t("rack.moveUp", { name: p.name }), () => dispatch({ type: "move", id: p.id, dir: "up" }), { disabled: index === 0, "data-fk": fk("up") }),
+        iconButton("chevron-down", t("rack.moveDown", { name: p.name }), () => dispatch({ type: "move", id: p.id, dir: "down" }), { disabled: index === count - 1, "data-fk": fk("down") }),
+        iconButton("trash-2", t("rack.remove", { name: p.name }), () => dispatch({ type: "askRemove", id: p.id }), { "data-fk": fk("rm") }),
       );
     }
     return h("li", { class: selected ? "selected" : null }, selectBtn, actions, meterEl(`p:${p.id}`));
@@ -60,15 +61,14 @@ export function mountRack(dispatch) {
   // ON/OFF・画面の開閉の表示（作り直さずに書き換える）
   function patchToggles(plugins) {
     for (const p of plugins) {
-      const t = toggles.get(p.id);
-      if (!t) continue;
-      t.on.textContent = p.active ? "ON" : "OFF";
-      t.on.setAttribute("aria-checked", p.active ? "true" : "false");
-      t.on.setAttribute("aria-label", `${p.name} の有効状態 ${p.active ? "ON" : "OFF"}`);
-      if (t.ui) {
-        const label = p.uiVisible ? "画面を閉じる" : "画面を開く";
-        t.ui.textContent = label;
-        t.ui.setAttribute("aria-label", `${p.name} の${label}`);
+      const tg = toggles.get(p.id);
+      if (!tg) continue;
+      tg.on.textContent = p.active ? "ON" : "OFF";
+      tg.on.setAttribute("aria-checked", p.active ? "true" : "false");
+      tg.on.setAttribute("aria-label", p.active ? t("rack.activeOnAria", { name: p.name }) : t("rack.activeOffAria", { name: p.name }));
+      if (tg.ui) {
+        tg.ui.textContent = p.uiVisible ? t("rack.closeUi") : t("rack.openUi");
+        tg.ui.setAttribute("aria-label", p.uiVisible ? t("rack.closeUiAria", { name: p.name }) : t("rack.openUiAria", { name: p.name }));
       }
     }
   }
@@ -78,27 +78,27 @@ export function mountRack(dispatch) {
     toggles.clear();
     root.replaceChildren();
     if (plugins.length) {
-      root.append(h("ol", { class: "rack-list", "aria-label": "上から下の順に処理されます" },
+      root.append(h("ol", { class: "rack-list", "aria-label": t("rack.listAria") },
         plugins.map((p, i) => row(p, i, plugins.length, props))));
       root.append(h("div", { class: "rack-footer" }, addButton()));
     } else if (starting) {
       root.append(h("div", { class: "empty" },
-        h("p", { role: "status" }, "エンジンを起動しています。前回のプロジェクトがあれば、続けてプラグインを読み込みます。")));
+        h("p", { role: "status" }, t("rack.starting"))));
     } else {
       root.append(h("div", { class: "empty" },
-        h("p", null, "プラグインがありません。追加するとここに信号の流れ順に並びます。"),
+        h("p", null, t("rack.empty")),
         addButton()));
     }
   }
 
   function addButton() {
-    return h("button", { type: "button", class: "btn btn-primary", "data-fk": "add", onclick: () => dispatch({ type: "openAdd" }) }, icon("plus"), "プラグインを追加");
+    return h("button", { type: "button", class: "btn btn-primary", "data-fk": "add", onclick: () => dispatch({ type: "openAdd" }) }, icon("plus"), t("add.title"));
   }
 
   return {
     render(props) {
-      const { plugins, selectedId, confirmId, starting, focus } = props;
-      const key = JSON.stringify([plugins.map((p) => [p.id, p.name, p.type, p.maker, p.hasCustomUi]), selectedId, confirmId, starting]);
+      const { plugins, selectedId, confirmId, starting, focus, lang } = props;
+      const key = JSON.stringify([lang, plugins.map((p) => [p.id, p.name, p.type, p.maker, p.hasCustomUi]), selectedId, confirmId, starting]);
       if (key !== lastKey) {
         // 作り直しても、フォーカスしていたボタンへ戻す
         const active = document.activeElement;

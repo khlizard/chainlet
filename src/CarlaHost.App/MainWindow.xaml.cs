@@ -18,7 +18,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         // 画面が出るまでの背景を、ページの背景色（tokens.css の --bg）に合わせてちらつきを抑える
-        _theme = SettingsStore.Load(SettingsStore.DefaultPath).Theme;
+        var settings = SettingsStore.Load(SettingsStore.DefaultPath);
+        _theme = settings.Theme;
+        // 文言（画面の JS と同じファイル）。エンジンや復帰のダイアログより先に言語を決める
+        Strings.Load(Path.Combine(AppContext.BaseDirectory, "wwwroot", "i18n"));
+        Strings.Use(Strings.Resolve(settings.Language));
         ApplyTheme();
         SourceInitialized += (_, _) => ApplyTheme(); // タイトルバーはウィンドウハンドルができてから
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -182,14 +186,15 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "エンジンの初期化に失敗しました:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Strings.T("error.engineInit", ("reason", ex.Message)), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         try
         {
             string userData = Path.Combine(AppPaths.Local, "WebView2");
             Directory.CreateDirectory(userData);
-            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            // ブラウザが出す文（入力欄の検証など）の言語。切り替えは次の起動から効く
+            var env = await CoreWebView2Environment.CreateAsync(null, userData, new CoreWebView2EnvironmentOptions { Language = Strings.Language });
             await WebView.EnsureCoreWebView2Async(env);
 
             var core = WebView.CoreWebView2;
@@ -226,7 +231,8 @@ public partial class MainWindow : Window
                 // ホスト名は予約ドメイン .example にする（.local だと名前解決を待ってページの表示が約 2 秒遅れた）
                 // 読めるのは同じオリジン（このアプリの画面）からだけ
                 core.SetVirtualHostNameToFolderMapping(AppNavigation.Host, root, CoreWebView2HostResourceAccessKind.DenyCors);
-                core.Navigate(AppNavigation.StartUrl);
+                // 最初の言語は URL で渡す（画面が文言を読む前に、ホストへの問い合わせを待たなくてよいように）
+                core.Navigate(AppNavigation.StartUrl + "?lang=" + Strings.Language);
                 return;
             }
             else
@@ -235,19 +241,17 @@ public partial class MainWindow : Window
                 // 色は tokens.css の --bg / --fg に合わせ、起動時の背景色から跳ねないようにする
                 string colors = IsDark ? "background:#12161b;color:#e6edf3" : "background:#f3f3f3;color:#1b1b1b";
                 core.NavigateToString("<html><body style=\"font-family:'Segoe UI','Yu Gothic UI',sans-serif;" + colors + ";padding:2em\">"
-                    + "<h2>Web UI が見つかりません</h2><p>wwwroot/index.html がありません: "
-                    + System.Net.WebUtility.HtmlEncode(root) + "</p></body></html>");
+                    + "<h2>" + System.Net.WebUtility.HtmlEncode(Strings.T("page.noUiTitle")) + "</h2><p>"
+                    + System.Net.WebUtility.HtmlEncode(Strings.T("page.noUiBody", ("path", root))) + "</p></body></html>");
             }
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            MessageBox.Show(this, "WebView2 ランタイムが見つかりません。\n"
-                + "Microsoft の「WebView2 Runtime」をインストールしてから、起動し直してください。\n"
-                + "OSC での操作は、このまま使えます。", Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Strings.T("webview.missing"), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "WebView2 の初期化に失敗しました:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Strings.T("webview.initFailed", ("reason", ex.Message)), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         _service?.BeginStart(); // 画面が出せなくても OSC で使えるようにエンジンは起動する
     }
@@ -257,7 +261,7 @@ public partial class MainWindow : Window
         // 未保存の変更があれば確かめる。画面（WebView2）が動かなくても閉じられるように、標準のダイアログを使う
         if (_service is { Modified: true } sv)
         {
-            var answer = MessageBox.Show(this, "プロジェクトに未保存の変更があります。保存しますか？", Title,
+            var answer = MessageBox.Show(this, Strings.T("close.unsavedQ"), Title,
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
             if (answer == MessageBoxResult.Yes)
@@ -268,7 +272,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "保存できませんでした:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(this, Strings.T("error.saveFailed", ("reason", ex.Message)), Title, MessageBoxButton.OK, MessageBoxImage.Error);
                     e.Cancel = true;
                     return;
                 }

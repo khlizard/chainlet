@@ -4,6 +4,7 @@
 // - 同時に走らせる操作は 1 つ（state.op）。実行中に来た操作の意図は捨てる（二重クリック、要求中のショートカットなど）
 import { request, on as onHost } from "./bridge.js";
 import { DEFAULT_CLIENT } from "./dom.js";
+import { t, loadLanguage, applyStatic } from "./i18n.js";
 
 const TYPE_ORDER = ["VST3", "CLAP", "VST2"];
 
@@ -26,6 +27,8 @@ const state = {
   focus: null, // 次の描画でフォーカスを移す先（ビューの data-fk）
   add: { files: [], loading: false, query: "", seq: 0 },
   audio: { seq: 0, loadingDrivers: false, drivers: [], info: null, applying: false, error: "", form: null, formVersion: 0 },
+  lang: "en", // 画面の言語（"ja" / "en"）。設定の "auto" はホストが決めた言語になっている
+  langSeq: 0, // 言語の切り替えを続けて押したとき、最後のものだけを使う
 };
 
 let views = null;
@@ -74,6 +77,7 @@ function render() {
     busy,
     discard: state.confirm?.kind === "discard" ? state.confirm.then : null,
     focus,
+    lang: state.lang,
   });
   views.rack.render({
     plugins: state.plugins,
@@ -81,6 +85,7 @@ function render() {
     confirmId: state.confirm?.kind === "remove" ? state.confirm.id : null,
     starting,
     focus,
+    lang: state.lang,
   });
   views.detail.render({
     plugin: selected,
@@ -88,11 +93,12 @@ function render() {
     hasPlugins: state.plugins.length > 0,
     engine: state.engine,
     client: state.engine?.clientName || DEFAULT_CLIENT,
+    lang: state.lang,
   });
-  views.menu.render({ open: state.menuOpen, busy, theme: state.settings?.theme || "auto" });
+  views.menu.render({ open: state.menuOpen, busy, theme: state.settings?.theme || "auto", language: state.settings?.language || "auto", lang: state.lang });
   views.add.render(addProps(busy));
   views.audio.render(audioProps(busy));
-  views.about.render({ open: state.dialog === "about", version: state.app?.version ?? "", sourceUrl: state.app?.sourceUrl ?? "" });
+  views.about.render({ open: state.dialog === "about", version: state.app?.version ?? "", sourceUrl: state.app?.sourceUrl ?? "", lang: state.lang });
   views.meters.refresh(state.engine?.running);
 }
 
@@ -104,10 +110,10 @@ function addProps(busy) {
     const terms = a.query.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = a.files.filter((f) => {
       const text = [f.name, f.vendor || "", f.path.split(/[\\/]/).pop() || ""].join("\n").toLowerCase();
-      return terms.every((t) => text.includes(t));
+      return terms.every((term) => text.includes(term));
     });
     const types = [...new Set([...TYPE_ORDER, ...shown.map((f) => f.type)])];
-    const groups = types.map((t) => ({ type: t, files: shown.filter((f) => f.type === t) })).filter((g) => g.files.length);
+    const groups = types.map((type) => ({ type, files: shown.filter((f) => f.type === type) })).filter((g) => g.files.length);
     addMemo = { files: a.files, query: a.query, groups, count: shown.length };
   }
   return {
@@ -118,6 +124,7 @@ function addProps(busy) {
     count: addMemo.count,
     groups: addMemo.groups,
     folders: state.settings?.pluginFolders || [],
+    lang: state.lang,
   };
 }
 
@@ -134,9 +141,9 @@ function audioProps(busy) {
   for (const [key, kind] of [["inputLeft", "input"], ["inputRight", "input"], ["outputLeft", "output"], ["outputRight", "output"]]) {
     const n = running ? e[kind === "input" ? "inputChannels" : "outputChannels"] || 0 : 0;
     const cur = s[key] ?? 0;
-    const options = [{ value: "0", label: "なし" }];
+    const options = [{ value: "0", label: t("audio.channelNone") }];
     for (let i = 1; i <= n; i++) options.push({ value: String(i), label: channel(kind, i) });
-    if (cur > n) options.push({ value: String(cur), label: `${cur}（このデバイスにはありません）` });
+    if (cur > n) options.push({ value: String(cur), label: t("audio.channelMissing", { channel: cur }) });
     routing[key] = { options, value: String(cur) };
   }
   const f = au.form;
@@ -146,14 +153,15 @@ function audioProps(busy) {
     formVersion: au.formVersion,
     form: f,
     drivers: au.drivers.map((d) => ({ value: d.name, label: d.name })),
-    devices: [{ value: "", label: "既定" }, ...(driver?.devices || []).map((n) => ({ value: n, label: n }))],
-    rates: [{ value: "", label: "既定" }, ...(au.info?.sampleRates || []).map((n) => ({ value: String(n), label: `${n} Hz` }))],
-    buffers: [{ value: "", label: "既定" }, ...(au.info?.bufferSizes || []).map((n) => ({ value: String(n), label: `${n} samples` }))],
+    devices: [{ value: "", label: t("audio.default") }, ...(driver?.devices || []).map((n) => ({ value: n, label: n }))],
+    rates: [{ value: "", label: t("audio.default") }, ...(au.info?.sampleRates || []).map((n) => ({ value: String(n), label: `${n} Hz` }))],
+    buffers: [{ value: "", label: t("audio.default") }, ...(au.info?.bufferSizes || []).map((n) => ({ value: String(n), label: `${n} samples` }))],
     routing,
     routingEnabled: running, // 処理中も無効にしない（フォーカスが外れる）。処理中の変更は受け付けない
     applying: au.applying,
     canApply: !busy && !au.loadingDrivers && au.drivers.length > 0,
     error: au.error,
+    lang: state.lang,
   };
 }
 
@@ -164,7 +172,7 @@ function setEngine(engine) {
   state.engine = engine;
   if (engine && !engine.running && engine.lastError && engine.lastError !== lastEngineError) {
     lastEngineError = engine.lastError;
-    state.error = `エンジンを起動できません: ${engine.lastError}（オーディオ設定を確認してください）`;
+    state.error = t("error.engineNotStarted", { reason: engine.lastError });
   }
   if (engine?.running) lastEngineError = null;
   // 起動直後の getState に失敗していたら、起動が終わったところで取り直す
@@ -214,7 +222,7 @@ async function loadState() {
     setEngine(s.engine);
     applyPlugins(s.plugins);
   } catch (e) {
-    showError(`状態を読み込めませんでした: ${message(e)}`);
+    showError(t("error.loadState", { reason: message(e) }));
   }
 }
 
@@ -444,13 +452,33 @@ function applyAudio(args) {
       const s = await request("getState");
       state.settings = s.settings;
       if (result.running && !result.lastError) state.dialog = null;
-      else au.error = result.lastError || "エンジンを開始できませんでした";
+      else au.error = result.lastError || t("error.engineStartFailed");
     } catch (e) {
       au.error = message(e);
     } finally {
       au.applying = false;
     }
   });
+}
+
+// ---- 言語 -----------------------------------------------------------------------
+
+// 設定を保存し（"auto" ならホストが Windows の表示言語から決める）、決まった言語の文言を読んでから全体を描き直す。
+// 出ているエラーの文は、出したときの言語のまま
+async function setLanguage(language) {
+  const seq = ++state.langSeq;
+  try {
+    const r = await request("setLanguage", { language });
+    if (seq !== state.langSeq) return;
+    if (r?.settings) state.settings = r.settings;
+    const lang = await loadLanguage(r?.language);
+    if (seq !== state.langSeq) return;
+    state.lang = lang;
+    applyStatic(document);
+    invalidate();
+  } catch (e) {
+    showError(message(e));
+  }
 }
 
 // ---- 入口 -----------------------------------------------------------------------
@@ -564,6 +592,9 @@ export function dispatch(intent) {
       state.menuOpen = false;
       invalidate();
       return true;
+    case "setLanguage":
+      setLanguage(intent.language);
+      return true;
     case "setTheme":
       request("setTheme", { theme: intent.theme }).then((s) => {
         if (s) state.settings = s;
@@ -654,15 +685,16 @@ export function dispatch(intent) {
       });
 
     default:
-      console.error("未知の意図", intent);
+      console.error("unknown intent", intent);
       return false;
   }
 }
 
 // ---- 開始 -----------------------------------------------------------------------
 
-export function startPresenter(v) {
+export function startPresenter(v, lang) {
   views = v;
+  state.lang = lang;
   onHost("engineState", setEngine);
   onHost("pluginsChanged", onPluginsChanged);
   onHost("parameterChanged", onParameterChanged);
@@ -672,7 +704,7 @@ export function startPresenter(v) {
     state.runtime = d;
     invalidate();
   });
-  onHost("error", (d) => showError(d?.message || "不明なエラー"));
+  onHost("error", (d) => showError(d?.message || t("error.unknown")));
   render();
   loadState();
 }

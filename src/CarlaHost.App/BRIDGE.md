@@ -2,6 +2,12 @@
 
 WebView2 の `postMessage` で JSON をやりとりする。C# 側は `CoreWebView2.WebMessageReceived` / `PostWebMessageAsJson`、JS 側は `window.chrome.webview.postMessage` / `addEventListener('message')`。
 
+## 開始 URL と言語
+
+C# は起動時に言語（`ja` / `en`）を決め、開始 URL の `?lang=` で渡す（例 `https://carlahost.example/index.html?lang=en`）。JS はその言語の文言（`i18n/<言語>.json`）を読んでからビューを取り付ける。言語を切り替えたあとは `setLanguage` の結果の `language` を使う。
+
+画面と C# の文言は `wwwroot/i18n/<言語>.json` に置き、両方が同じファイルを読む（C# は `Strings`、JS は `js/i18n.js`）。
+
 ## リクエスト（JS → C#）
 
 ```json
@@ -21,6 +27,8 @@ JS 側は、30 秒たっても応答が無ければ失敗として扱う（`brid
 ```
 
 引数が無い・型が違う・範囲外のときもエラーになる。想定外の失敗は詳細を返さず「予期しないエラー…」とだけ返し、詳細はログに書く。
+
+エラーの文（`error`、`EngineState.lastError`、`error` イベントの `message`）は、その時点の言語で C# が作る。言語を切り替える前に作られた文は、前の言語のまま残る。Carla やドライバが返す文は訳さない。
 
 ## イベント（C# → JS、要求なしで送られる）
 
@@ -59,6 +67,7 @@ type Settings = {            // %APPDATA%\Chainlet\settings.json
   lastProject: string | null;
   inputLeft: number; inputRight: number; outputLeft: number; outputRight: number;   // ラックの入出力につなぐデバイスのチャンネル（1 始まり、0 = なし）。既定 1 / 2 / 1 / 2
   theme: "auto" | "light" | "dark";   // 既定 "auto"（Windows の設定に従う）
+  language: "auto" | "ja" | "en";     // 既定 "auto"（Windows の表示言語。対応していない言語なら en）。プロジェクトには入らない
 };
 
 type Parameter = {
@@ -95,6 +104,7 @@ type PluginFile = {
 | `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl } }`（`app` は「このアプリについて」の表示用） |
 | `openDocument` | `{ name: "license" \| "notices" }` | `null`（同梱の `LICENSE.txt` / `THIRD-PARTY-NOTICES.txt` を既定のアプリで開く） |
 | `setTheme` | `{ theme }`（"auto" / "light" / "dark"。それ以外はエラー） | `Settings`（保存し、ページの配色（`prefers-color-scheme`）とタイトルバーをその場で切り替える） |
+| `setLanguage` | `{ language }`（"auto" / "ja" / "en"。それ以外はエラー） | `{ settings: Settings, language: "ja" \| "en" }`（保存し、C# の文言をその場で切り替える。`language` は "auto" を解決した実際の言語。ブラウザの入力欄の検証の文は WebView2 の起動時の言語のままで、次の起動から変わる） |
 | `setRackActive` | `{ target: "input" \| "output", active: boolean }` | `null`（ラックの入力または出力を ON/OFF。OSC で変わったときは `engineState` で届く） |
 | `clearXruns` | — | `null`（音切れの回数を 0 に戻す） |
 | `listDrivers` | — | `Driver[]`（ASIO で動作中は、ASIO のデバイス一覧に起動前に読んだ値を返す） |

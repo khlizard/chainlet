@@ -28,7 +28,8 @@
 - コード内の名前は `CarlaHost.*` のまま。製品名だけが Chainlet
 - Carla を変えたら、README の「Carla からの主な変更点」に書く
 - 画面と C# の通信を変えたら、`src/CarlaHost.App/BRIDGE.md` も直す
-- 使い方・設定・コマンドを変えたら、README も直す
+- 利用者に見える文言（画面・C# のダイアログとエラー）は `src/CarlaHost.App/wwwroot/i18n/<言語>.json` に置き、ja と en を同時に直す。コードに直書きしない（ログの文は日本語のままでよい）
+- 使い方・設定・コマンドを変えたら、README.md と README.en.md の両方を直す
 - インストーラーを作る前に、csproj の `<Version>` を上げる（同じ版数では作れない）
 - Chainlet が起動中だとビルドできない。閉じてからビルドする
 - ライセンスは GPL-3.0-or-later。第三者のライブラリを足したら `THIRD-PARTY-NOTICES.txt` に書く

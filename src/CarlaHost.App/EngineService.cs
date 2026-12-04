@@ -73,12 +73,12 @@ public sealed class EngineService : IDisposable
         if (load.BackupPath is { } backup)
         {
             AppLog.Error("設定ファイルが壊れていたので退避した: " + backup);
-            _settingsNotice = $"設定ファイルが壊れていたため、既定の設定で起動しました。元のファイルは「{Path.GetFileName(backup)}」として残しています。";
+            _settingsNotice = Strings.T("settings.brokenNotice", ("file", Path.GetFileName(backup)));
         }
         else if (!load.Writable)
         {
             AppLog.Error("設定ファイルを読めなかった: " + _settingsPath);
-            _settingsNotice = "設定ファイルを読めなかったため、既定の設定で起動しました。今回の設定の変更は保存しません。";
+            _settingsNotice = Strings.T("settings.unreadableNotice");
         }
         _engine.Callback += OnEngineCallback;
         _timer = new HighResolutionTicker(dispatcher, TimeSpan.FromMilliseconds(20), Tick);
@@ -103,7 +103,7 @@ public sealed class EngineService : IDisposable
             try { Start(); }
             catch (Exception ex)
             {
-                LastError = "エンジンの初期化に失敗しました: " + ex.Message;
+                LastError = Strings.T("error.engineInit", ("reason", ex.Message));
                 _timer.Start(); // 状態を画面へ送るため
             }
             finally { _startPending = false; _engineDirty = true; }
@@ -138,7 +138,7 @@ public sealed class EngineService : IDisposable
             }
             if (recovery.Decision == LoadRecord.NoEngine)
             {
-                LastError = "前回、オーディオデバイスを開く途中で止まったため、エンジンを起動していません。「オーディオ設定」でデバイスを確認して「適用」してください。";
+                LastError = Strings.T("error.noEngineAfterCrash");
                 AppLog.Info("エンジンを起動せずに開く");
             }
             else
@@ -148,22 +148,22 @@ public sealed class EngineService : IDisposable
         }
         _timer.Start();
         if (_settingsNotice is { } notice) { _settingsNotice = null; Raise("error", new { message = notice }); }
-        if (openError is not null) Raise("error", new { message = "プロジェクトを開けませんでした: " + openError });
+        if (openError is not null) Raise("error", new { message = Strings.T("error.openProject", ("reason", openError)) });
         if (ProjectPath is not null) AppLog.Info("プロジェクトを開いた: " + ProjectPath);
         ClearModified();
         ApplyRestoreOutcome();
         if (recovery.Decision == LoadRecord.SkipPlugin && exists)
         {
-            string plugin = $"「{recovery.PluginName}」";
+            string plugin = Strings.T("recover.plugin", ("name", recovery.PluginName));
             if (skipped)
             {
                 MarkModified(); // 外した状態は、保存するまでプロジェクトに残らない
                 AppLog.Info($"プラグインを外して開いた: {recovery.PluginName}（{recovery.PluginIndex} 番）");
-                Raise("error", new { message = $"{plugin}を外してプロジェクトを開きました。保存すると、プロジェクトからも外れます。" });
+                Raise("error", new { message = Strings.T("error.pluginSkipped", ("plugin", plugin)) });
             }
             else
             {
-                Raise("error", new { message = $"{plugin}がプロジェクトに見つからなかったため、そのまま開きました。" });
+                Raise("error", new { message = Strings.T("error.pluginNotInProject", ("plugin", plugin)) });
             }
         }
         _pluginsDirty = true;
@@ -199,17 +199,17 @@ public sealed class EngineService : IDisposable
             };
         }
 
-        string? detail = crash is { IsGeneric: false } ? $"Windows の記録では、{crash} で終了しています。" : null;
+        string? detail = crash is { IsGeneric: false } ? Strings.T("recover.crashDetail", ("crash", crash.Describe())) : null;
         if (r.Stage == LoadRecord.StageEngine)
         {
-            string device = $"オーディオデバイス「{r.Device}」（{r.Driver}）";
+            string device = LoadGuard.DeviceLabel(r);
             if (r.Operation == LoadRecord.ProbeDevice)
             {
-                ChoiceDialog.Ask($"前回、オーディオ設定で{device}を調べる途中で Chainlet が終了しました。このドライバは使えない可能性があります。", detail, ["OK"]);
+                ChoiceDialog.Ask(Strings.T("recover.probeCrashed", ("device", device)), detail, [Strings.T("common.ok")]);
                 return NoRecovery;
             }
-            int a = ChoiceDialog.Ask($"前回、{device}を開く途中で Chainlet が終了しました。", detail,
-                ["エンジンを起動せずに開く（オーディオ設定を確認してから適用する）", "もう一度試す"]);
+            int a = ChoiceDialog.Ask(Strings.T("recover.deviceCrashed", ("device", device)), detail,
+                [Strings.T("recover.noEngine"), Strings.T("recover.retry")]);
             AppLog.Info("前回の終了への対応: " + (a == 0 ? "エンジンを起動せずに開く" : "もう一度試す"));
             return a == 0 ? new(LoadRecord.NoEngine, project, -1, null) : NoRecovery;
         }
@@ -217,12 +217,14 @@ public sealed class EngineService : IDisposable
         string plugin = LoadGuard.PluginLabel(r);
         if (r.Operation == LoadRecord.AddPlugin || project is null)
         {
-            string doing = r.Operation == LoadRecord.AddPlugin ? "追加する" : "読み込む";
-            ChoiceDialog.Ask($"前回、{plugin}を{doing}途中で Chainlet が終了しました。このプラグインは Chainlet では正しく動かない可能性があります。", detail, ["OK"]);
+            string text = r.Operation == LoadRecord.AddPlugin
+                ? Strings.T("recover.addCrashed", ("plugin", plugin))
+                : Strings.T("recover.loadCrashed", ("plugin", plugin));
+            ChoiceDialog.Ask(text, detail, [Strings.T("common.ok")]);
             return NoRecovery;
         }
-        int c = ChoiceDialog.Ask($"前回、プロジェクト「{Path.GetFileName(project)}」の{plugin}を読み込む途中で Chainlet が終了しました。", detail,
-            ["このプラグインを外して開く", "プロジェクトを開かずに起動する", "そのまま開く"]);
+        int c = ChoiceDialog.Ask(Strings.T("recover.projectCrashed", ("project", Path.GetFileName(project)), ("plugin", plugin)), detail,
+            [Strings.T("recover.skipPlugin"), Strings.T("recover.noProject"), Strings.T("recover.openAnyway")]);
         AppLog.Info("前回の終了への対応: " + c switch { 0 => "プラグインを外して開く", 1 => "プロジェクトを開かずに起動", _ => "そのまま開く" });
         return c switch
         {
@@ -338,7 +340,7 @@ public sealed class EngineService : IDisposable
         if (!ok)
         {
             AppLog.Error("ラックを復元できません: " + _engine.LastError);
-            Raise("error", new { message = "プラグイン構成の復元に失敗: " + _engine.LastError });
+            Raise("error", new { message = Strings.T("error.restoreFailed", ("reason", _engine.LastError)) });
         }
         TryDelete(f);
     }
@@ -366,7 +368,7 @@ public sealed class EngineService : IDisposable
         {
             MarkModified();
             AppLog.Info($"読み込めなかったプラグイン: {r.Missing} 個");
-            Raise("error", new { message = $"{r.Missing} 個のプラグインを読み込めませんでした（ログの engine.log に理由があります）。このまま保存すると、プロジェクトからも外れます。" });
+            Raise("error", new { message = Strings.N("error.pluginsMissing", r.Missing) });
         }
     }
 
@@ -375,7 +377,7 @@ public sealed class EngineService : IDisposable
     {
         if (!_engine.IsRunning) return;
         if (!_engine.SetRackAudioRouting(Settings.InputLeft, Settings.InputRight, Settings.OutputLeft, Settings.OutputRight))
-            Raise("error", new { message = "入出力チャンネルの接続に失敗: " + _engine.LastError });
+            Raise("error", new { message = Strings.T("error.routingFailed", ("reason", _engine.LastError)) });
     }
 
     public AppSettings SetAudioRouting(int inputLeft, int inputRight, int outputLeft, int outputRight)
@@ -397,11 +399,25 @@ public sealed class EngineService : IDisposable
 
     public AppSettings SetTheme(string theme)
     {
-        if (theme is not ("auto" or "light" or "dark")) throw new ArgumentException("テーマは auto / light / dark のどれかを指定してください");
+        if (theme is not ("auto" or "light" or "dark")) throw new ArgumentException(Strings.T("error.badTheme"));
         Settings.Theme = theme;
         SaveSettings();
         ThemeChanged?.Invoke(theme);
         return Settings;
+    }
+
+    /// <summary>
+    /// 画面とダイアログの言語を切り替えて保存する（"auto" / "ja" / "en"）。auto は Windows の表示言語から決める。
+    /// 返す Language は決まった言語。画面はその言語の文言を読み込む。
+    /// </summary>
+    public LanguageDto SetLanguage(string language)
+    {
+        if (language != "auto" && !Strings.Languages.Contains(language))
+            throw new ArgumentException(Strings.T("error.badLanguage", ("languages", "auto / " + string.Join(" / ", Strings.Languages))));
+        Settings.Language = language;
+        SaveSettings();
+        Strings.Use(Strings.Resolve(language));
+        return new LanguageDto(Settings, Strings.Language);
     }
 
     private void StopEngine()
@@ -450,10 +466,10 @@ public sealed class EngineService : IDisposable
     /// <summary>ラックの入力（target = "input"）または出力（"output"）を ON/OFF する。OFF は無音。</summary>
     public void SetRackActive(string target, bool active)
     {
-        if (target is not ("input" or "output")) throw new ArgumentException("target は input か output を指定してください");
+        if (target is not ("input" or "output")) throw new ArgumentException(Strings.T("error.badTarget"));
         RequireRunning();
         bool isInput = target == "input";
-        if (!_engine.SetRackActive(isInput, active)) throw new InvalidOperationException("切り替えできませんでした。");
+        if (!_engine.SetRackActive(isInput, active)) throw new InvalidOperationException(Strings.T("error.toggleFailed"));
         if (isInput) _inputActive = active; else _outputActive = active;
         _engineDirty = true;
     }
@@ -731,10 +747,10 @@ public sealed class EngineService : IDisposable
         {
             "license" => "LICENSE.txt",
             "notices" => "THIRD-PARTY-NOTICES.txt",
-            _ => throw new InvalidOperationException("未知の文書: " + name),
+            _ => throw new InvalidOperationException(Strings.T("error.unknownDocument", ("name", name))),
         };
         string path = Path.Combine(AppContext.BaseDirectory, file);
-        if (!File.Exists(path)) throw new InvalidOperationException("ファイルが見つかりません: " + path);
+        if (!File.Exists(path)) throw new InvalidOperationException(Strings.T("error.fileNotFound", ("path", path)));
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
@@ -750,7 +766,7 @@ public sealed class EngineService : IDisposable
     public DeviceInfoDto? GetDeviceInfo(int driverIndex, string device)
     {
         var names = CarlaEngine.GetDriverNames();
-        if (driverIndex < 0 || driverIndex >= names.Count) throw new ArgumentException("存在しないドライバの番号: " + driverIndex);
+        if (driverIndex < 0 || driverIndex >= names.Count) throw new ArgumentException(Strings.T("error.badDriverIndex", ("index", driverIndex)));
         bool asio = names[driverIndex] == AsioDriver;
         if (asio && AsioRunning)
             return _asioInfo.TryGetValue(device, out var cached) ? cached : null;
@@ -822,7 +838,7 @@ public sealed class EngineService : IDisposable
                 if (_engine.PluginCount > 0)
                 {
                     string tmp = TempRackPath();
-                    if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("プラグイン構成を一時保存できませんでした: " + _engine.LastError);
+                    if (!_engine.SaveProject(tmp)) throw new InvalidOperationException(Strings.T("error.tempSaveFailed", ("reason", _engine.LastError)));
                     ReplaceRestoreFile(tmp);
                 }
                 StopEngine();
@@ -936,7 +952,7 @@ public sealed class EngineService : IDisposable
 
     public string? BrowseFolder()
     {
-        var dlg = new OpenFolderDialog { Title = "プラグインフォルダを選択" };
+        var dlg = new OpenFolderDialog { Title = Strings.T("dialog.choosePluginFolder") };
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     }
 
@@ -946,18 +962,18 @@ public sealed class EngineService : IDisposable
     /// </summary>
     private void RequireStarted()
     {
-        if (_startPending) throw new InvalidOperationException("起動中です。起動が終わってから操作してください。");
+        if (_startPending) throw new InvalidOperationException(Strings.T("error.starting"));
     }
 
     private void RequireRunning()
     {
-        if (!_engine.IsRunning) throw new InvalidOperationException("エンジンが停止しています。" + (LastError is null ? "" : " " + LastError));
+        if (!_engine.IsRunning) throw new InvalidOperationException(LastError is null ? Strings.T("error.engineStopped") : Strings.T("error.engineStoppedReason", ("reason", LastError)));
     }
 
     private void CheckPlugin(int id)
     {
         RequireRunning();
-        if (id < 0 || id >= _engine.PluginCount) throw new ArgumentException("存在しないプラグイン ID: " + id);
+        if (id < 0 || id >= _engine.PluginCount) throw new ArgumentException(Strings.T("error.badPluginId", ("id", id)));
     }
 
     public List<PluginDto> AddPlugin(string path, string type, string? label)
@@ -968,7 +984,7 @@ public sealed class EngineService : IDisposable
             "VST2" => PluginType.Vst2,
             "VST3" => PluginType.Vst3,
             "CLAP" => PluginType.Clap,
-            _ => throw new ArgumentException("未対応のプラグイン種別: " + type),
+            _ => throw new ArgumentException(Strings.T("error.badPluginType", ("type", type))),
         };
         bool added;
         using (_guard.Begin(LoadRecord.AddPlugin))
@@ -979,7 +995,7 @@ public sealed class EngineService : IDisposable
         if (!added)
         {
             AppLog.Error($"プラグインを追加できません: {type} {path} {label} : {_engine.LastError}");
-            throw new InvalidOperationException(_engine.LastError ?? "プラグインを追加できませんでした。");
+            throw new InvalidOperationException(_engine.LastError ?? Strings.T("error.addFailed"));
         }
         MarkModified();
         _pluginsDirty = true;
@@ -990,8 +1006,8 @@ public sealed class EngineService : IDisposable
     {
         var dlg = new OpenFileDialog
         {
-            Title = "プラグインを選択",
-            Filter = "プラグイン (*.vst3;*.clap;*.dll)|*.vst3;*.clap;*.dll|VST3 (*.vst3)|*.vst3|CLAP (*.clap)|*.clap|VST2 (*.dll)|*.dll",
+            Title = Strings.T("dialog.choosePlugin"),
+            Filter = Strings.T("dialog.pluginFiles") + " (*.vst3;*.clap;*.dll)|*.vst3;*.clap;*.dll|VST3 (*.vst3)|*.vst3|CLAP (*.clap)|*.clap|VST2 (*.dll)|*.dll",
         };
         if (dlg.ShowDialog() != true) return null;
         string type = Path.GetExtension(dlg.FileName).ToLowerInvariant() switch
@@ -999,7 +1015,7 @@ public sealed class EngineService : IDisposable
             ".vst3" => "VST3",
             ".clap" => "CLAP",
             ".dll" => "VST2",
-            _ => throw new ArgumentException("未対応の拡張子です。"),
+            _ => throw new ArgumentException(Strings.T("error.badExtension")),
         };
         return AddPlugin(dlg.FileName, type, null);
     }
@@ -1007,7 +1023,7 @@ public sealed class EngineService : IDisposable
     public List<PluginDto> RemovePlugin(int pluginId)
     {
         CheckPlugin(pluginId);
-        if (!_engine.RemovePlugin((uint)pluginId)) throw new InvalidOperationException("プラグインを削除できませんでした: " + _engine.LastError);
+        if (!_engine.RemovePlugin((uint)pluginId)) throw new InvalidOperationException(Strings.T("error.removeFailed", ("reason", _engine.LastError)));
         DrainCallbacks(); // 削除の通知（画面を開いているプラグインの番号のずれ直し）を、応答を作る前に処理する
         MarkModified();
         _pluginsDirty = true;
@@ -1026,7 +1042,7 @@ public sealed class EngineService : IDisposable
             {
                 int next = cur < toIndex ? cur + 1 : cur - 1;
                 if (!_engine.SwitchPlugins((uint)cur, (uint)next))
-                    throw new InvalidOperationException("並べ替えに失敗しました: " + _engine.LastError);
+                    throw new InvalidOperationException(Strings.T("error.moveFailed", ("reason", _engine.LastError)));
                 // 表示中 UI の位置も入れ替える
                 bool a = _visibleUis.Contains((uint)cur), b = _visibleUis.Contains((uint)next);
                 _visibleUis.Remove((uint)cur); _visibleUis.Remove((uint)next);
@@ -1048,7 +1064,7 @@ public sealed class EngineService : IDisposable
     {
         CheckPlugin(pluginId);
         RequireFinite(value);
-        if (paramId < 0 || paramId >= _engine.GetParameterCount((uint)pluginId)) throw new ArgumentException("存在しないパラメータ ID: " + paramId);
+        if (paramId < 0 || paramId >= _engine.GetParameterCount((uint)pluginId)) throw new ArgumentException(Strings.T("error.badParamId", ("id", paramId)));
         _engine.SetParameterValue((uint)pluginId, (uint)paramId, value);
         MarkModified();
         return ParamText((uint)pluginId, (uint)paramId, value);
@@ -1077,7 +1093,7 @@ public sealed class EngineService : IDisposable
 
     private static void RequireFinite(float value)
     {
-        if (!float.IsFinite(value)) throw new ArgumentException("値が数ではありません。");
+        if (!float.IsFinite(value)) throw new ArgumentException(Strings.T("error.notNumber"));
     }
 
     public void ShowPluginUi(int pluginId, bool show)
@@ -1085,7 +1101,7 @@ public sealed class EngineService : IDisposable
         CheckPlugin(pluginId);
         var info = _engine.GetPluginInfo((uint)pluginId);
         if (info is null || !info.Hints.HasFlag(PluginHints.HasCustomUi))
-            throw new InvalidOperationException("このプラグインには専用画面がありません。");
+            throw new InvalidOperationException(Strings.T("error.noCustomUi"));
         _engine.ShowCustomUi((uint)pluginId, show);
         // ホストから開閉したときは UI_STATE_CHANGED が来ないプラグインがあるため、ここで状態を反映する
         // （ユーザーがプラグイン画面を閉じた場合はコールバックで更新される）
@@ -1106,8 +1122,8 @@ public sealed class EngineService : IDisposable
         {
             var dlg = new SaveFileDialog
             {
-                Title = "プロジェクトを保存",
-                Filter = "Chainlet プロジェクト (*.chainlet)|*.chainlet",
+                Title = Strings.T("dialog.saveProject"),
+                Filter = Strings.T("dialog.chainletProjects") + " (*.chainlet)|*.chainlet",
                 DefaultExt = ProjectFile.Extension,
                 AddExtension = true,
                 FileName = string.IsNullOrEmpty(path) ? "project" + ProjectFile.Extension
@@ -1128,7 +1144,7 @@ public sealed class EngineService : IDisposable
             string tmp = TempRackPath();
             try
             {
-                if (!_engine.SaveProject(tmp)) throw new InvalidOperationException("保存に失敗しました: " + _engine.LastError);
+                if (!_engine.SaveProject(tmp)) throw new InvalidOperationException(Strings.T("error.saveFailed", ("reason", _engine.LastError)));
                 ProjectFile.Save(path, new ProjectFile { Settings = ProjectSettings.From(Settings), Rack = File.ReadAllText(tmp) });
             }
             finally
@@ -1146,8 +1162,10 @@ public sealed class EngineService : IDisposable
     {
         var dlg = new OpenFileDialog
         {
-            Title = "プロジェクトを開く",
-            Filter = "プロジェクト (*.chainlet;*.carxp)|*.chainlet;*.carxp|Chainlet プロジェクト (*.chainlet)|*.chainlet|Carla プロジェクト (*.carxp)|*.carxp",
+            Title = Strings.T("dialog.openProject"),
+            Filter = Strings.T("dialog.projects") + " (*.chainlet;*.carxp)|*.chainlet;*.carxp|"
+                + Strings.T("dialog.chainletProjects") + " (*.chainlet)|*.chainlet|"
+                + Strings.T("dialog.carlaProjects") + " (*.carxp)|*.carxp",
         };
         if (dlg.ShowDialog() != true) return null;
         string path = dlg.FileName;
@@ -1185,7 +1203,7 @@ public sealed class EngineService : IDisposable
                 // ラックはもう空にしてあるので、前のプロジェクトのパスを残すと、保存で空のラックを上書きしてしまう
                 SetProject(null);
                 ClearModified();
-                throw new InvalidOperationException("読み込みに失敗しました: " + _engine.LastError);
+                throw new InvalidOperationException(Strings.T("error.loadFailed", ("reason", _engine.LastError)));
             }
             // 読めなかったプラグインは Carla が黙って飛ばすので、数を比べて知らせる（ApplyRestoreOutcome）
             _lastRestore = new RestoreOutcome(false, Math.Max(0, RackXml.CountPlugins(path) - (int)_engine.PluginCount));

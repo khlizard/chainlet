@@ -80,8 +80,8 @@ public sealed class Bridge
                 {
                     Driver = Str(a, "driver"),
                     Device = Str(a, "device"),
-                    SampleRate = InRange(NullableInt(a, "sampleRate"), AppSettings.MinSampleRate, AppSettings.MaxSampleRate, "サンプルレート"),
-                    BufferSize = InRange(NullableInt(a, "bufferSize"), AppSettings.MinBufferSize, AppSettings.MaxBufferSize, "バッファサイズ"),
+                    SampleRate = InRange(NullableInt(a, "sampleRate"), AppSettings.MinSampleRate, AppSettings.MaxSampleRate, Strings.T("audio.sampleRate")),
+                    BufferSize = InRange(NullableInt(a, "bufferSize"), AppSettings.MinBufferSize, AppSettings.MaxBufferSize, Strings.T("audio.bufferSize")),
                     OscEnabled = Bool(a, "oscEnabled"),
                     OscTcpPort = Port(a, "oscTcpPort"),
                     OscUdpPort = Port(a, "oscUdpPort"),
@@ -92,6 +92,7 @@ public sealed class Bridge
                 return _service.SetAudioRouting(NonNegInt(a, "inputLeft"), NonNegInt(a, "inputRight"),
                     NonNegInt(a, "outputLeft"), NonNegInt(a, "outputRight"));
             case "setTheme": return _service.SetTheme(Str(a, "theme"));
+            case "setLanguage": return _service.SetLanguage(Str(a, "language"));
             case "setRackActive": _service.SetRackActive(Str(a, "target"), Bool(a, "active")); return null;
             case "clearXruns": _service.ClearXruns(); return null;
             case "openDocument": _service.OpenDocument(Str(a, "name")); return null;
@@ -112,7 +113,7 @@ public sealed class Bridge
             case "saveProject": return _service.SaveProject(a.ValueKind == JsonValueKind.Object && Bool(a, "saveAs"));
             case "openProject": return _service.OpenProject();
             case "newProject": return _service.NewProject();
-            default: throw new InvalidOperationException("未知のコマンド: " + cmd);
+            default: throw new InvalidOperationException(Strings.T("error.unknownCommand", ("command", cmd)));
         }
     }
 }

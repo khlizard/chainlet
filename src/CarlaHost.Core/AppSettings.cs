@@ -26,9 +26,15 @@ public sealed class AppSettings
     public int OutputRight { get; set; } = 2;
     /// <summary>画面のテーマ。"auto"（Windows の設定に従う）/ "light" / "dark"。</summary>
     public string Theme { get; set; } = "auto";
+    /// <summary>画面の言語。"auto"（Windows の表示言語に従う）か、対応している言語（"ja" / "en"）。プロジェクトには入れない。</summary>
+    public string Language { get; set; } = "auto";
 
     /// <summary>テーマの値を "auto" / "light" / "dark" のどれかに直す（それ以外は "auto"）。</summary>
     public static string NormalizeTheme(string? theme) => theme is "light" or "dark" ? theme : "auto";
+
+    /// <summary>言語の値を "auto" か <see cref="Strings.Languages"/> のどれかに直す（それ以外は "auto"）。</summary>
+    public static string NormalizeLanguage(string? language) =>
+        language is not null && Strings.Languages.Contains(language) ? language : "auto";
 
     public const string DefaultClientName = "Chainlet";
     public const int DefaultOscPort = 22752;
@@ -72,6 +78,7 @@ public sealed class AppSettings
         OutputLeft = Math.Max(0, OutputLeft);
         OutputRight = Math.Max(0, OutputRight);
         Theme = NormalizeTheme(Theme);
+        Language = NormalizeLanguage(Language);
     }
 
     /// <summary>複製（失敗したときに元へ戻すために使う）。</summary>

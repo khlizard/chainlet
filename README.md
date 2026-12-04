@@ -1,9 +1,9 @@
 # Chainlet
 
-> **English summary.** Chainlet is a plugin host for Windows 11 (x64). It runs VST3 / CLAP / VST2 plugins in a simple top-to-bottom rack and lets you switch plugins on and off or change parameters over OSC (for example from a Stream Deck). It uses the engine of [Carla](https://github.com/falkTX/Carla) with ASIO, WASAPI and DirectSound. The user interface and the rest of this document are in Japanese. Download the installer from [Releases](https://github.com/khlizard/chainlet/releases). License: GPL-3.0-or-later.
-
 VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う、Windows 専用のプラグインホスト。プラグインを順に並べて音を通す。
 画面は WebView2（HTML/CSS/JS）、エンジンは Carla の C++ DLL。プラグインの ON / OFF やパラメータを OSC で操作できる。
+
+English: [README.en.md](README.en.md)
 
 ![Chainlet の画面](docs/screenshot.png)
 
@@ -20,7 +20,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 既知の制限：
 
-- 画面は日本語だけ。
+- 画面は日本語と英語。ログ（`chainlet.log`）は日本語だけ。Carla やドライバが返すエラーの文は、訳さずにそのまま出す。
 - 使えるのは 64bit（x64）の VST3 / CLAP / VST2 プラグインだけ。32bit のプラグインは読み込めない。
 - 自動更新は無い。新しい版は Releases から入れる。
 
@@ -30,7 +30,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - Windows 11 (x64)、WebView2 ランタイム
 - Visual Studio 2026 または 2022（「C++ によるデスクトップ開発」。同梱の CMake と vcpkg を使う）
-- .NET SDK 10
+- .NET SDK 10 以降
 - PowerShell 7（`pwsh`。スクリプトの実行に使う）
 - git（初回ビルド時に pthreads4w を取得する）
 
@@ -74,7 +74,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 - 画面を表示してからエンジンを開始する（前回のプロジェクトがあれば続けて読み込む。その間は「起動中」と出る）。ドライバの既定は WASAPI、サンプルレートの既定は 48000Hz（失敗したら 44100Hz）。バッファの「既定」は、ASIO ではドライバの設定画面で選んだ値、ほかのドライバでは 512。
 - 遅延を小さくしたいときは ASIO を使う。WASAPI は共有モードで開くため、同じバッファでも ASIO より遅延が大きい。
-- 画面左上の「メニュー」に、新規（Ctrl+N）・開く（Ctrl+O）・保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）・オーディオ設定・テーマ・このアプリについて がある。画面上部には「保存」だけを置く。
+- 画面左上の「メニュー」に、新規（Ctrl+N）・開く（Ctrl+O）・保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）・オーディオ設定・テーマ・言語・このアプリについて がある。画面上部には「保存」だけを置く。
 - 起動に失敗した場合は画面上部に理由が出る。メニューの「オーディオ設定」でドライバ（ASIO / WASAPI / DirectSound）、デバイス、サンプルレート、バッファを変える。
 - ASIO のデバイス一覧には、インストールされている ASIO ドライバがすべて出る（つながっていない機器のものも含む）。実際に開くのは選んだドライバだけ。ASIO でデバイスを選んでいないときは、エンジンを起動しない（ほかのドライバを代わりに開かない）。
 - 「オーディオ設定」の「入出力チャンネル」で、ラックの入力 L/R と出力 L/R をデバイスのどのチャンネルにつなぐかを選ぶ（ASIO ではドライバが返すチャンネル名も出る。既定は入力 1/2・出力 1/2。変更はすぐ反映され、エンジンの起動時とプロジェクトを開いたときにも設定どおりにつなぎ直す）。
@@ -88,8 +88,9 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 - 画面上部の「入力」「出力」の横の ON / OFF で、ラック全体の入力・出力を切り替える。OFF は無音（バイパスではない）。この状態は保存されず、Chainlet を起動するたびに ON に戻る。オーディオ設定の適用などでエンジンだけを起動し直したときは、そのまま保たれる。
 - 画面上部に処理負荷（%）と音切れの回数が出る。音切れの回数は押すと 0 に戻る。
 - メニューの「テーマ」で、自動（Windows の設定に従う）/ ライト / ダークを選ぶ。
+- メニューの「言語」で、自動（Windows の表示言語が日本語なら日本語、それ以外は英語）/ 日本語 / English を選ぶ。再起動せずに切り替わる。入力欄の検証の文（ブラウザが出すもの）だけは、次の起動から変わる。
 - プロジェクトは `.chainlet` で保存する。ラック（プラグインとその状態）に加えて、ドライバ、デバイス、サンプルレート、バッファ、入出力チャンネル、OSC の設定（有効・ポート・クライアント名）が入る。
-- プロジェクトを開くと、ラックとこれらの設定がファイルの内容に入れ替わる（ドライバなどが今と違えばエンジンを起動し直す）。起動時に前回のプロジェクトを開くときも同じ。テーマとプラグインフォルダは変わらない。
+- プロジェクトを開くと、ラックとこれらの設定がファイルの内容に入れ替わる（ドライバなどが今と違えばエンジンを起動し直す）。起動時に前回のプロジェクトを開くときも同じ。テーマ、言語、プラグインフォルダは変わらない。
 - プロジェクトのデバイスが無いなどでエンジンを起動できなかったときは、「オーディオ設定」を直して「適用」するとラックが復元される。
 - Carla の `.carxp` も開ける（ラックだけを読み込み、設定は変えない）。保存すると `.chainlet` になる。
 - 保存していない変更があると、プロジェクト名の後ろに「（未保存の変更あり）」と出る。その状態で「新規」「開く」を選ぶか、ウィンドウを閉じると、確認が出る。OSC で届いた変更（ON / OFF やパラメータ）は、その場の操作として扱い、未保存の変更には数えない。プラグインの画面の中だけで完結する変更は、プラグインが知らせてこない場合は検出できない。
@@ -134,7 +135,7 @@ VST ホスト [Carla](https://github.com/falkTX/Carla) のエンジンを使う�
 
 | 場所 | 内容 |
 | --- | --- |
-| `%APPDATA%\Chainlet\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、他の機器からの OSC を受け付けるか、テーマ、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存。プロジェクトを開くと、音と OSC の項目はプロジェクトの値で上書きされる）。壊れていたら `settings.<日時>.bad.json` に移して既定の設定で起動し、画面に知らせる。読めなかった（ほかのプログラムが使用中など）ときは既定の設定で起動し、その回は保存しない |
+| `%APPDATA%\Chainlet\settings.json` | ドライバ、デバイス、入出力チャンネル、OSC ポート、他の機器からの OSC を受け付けるか、テーマ、言語（`language`：`auto` / `ja` / `en`）、クライアント名、プラグインフォルダ、前回のプロジェクト（設定を変えたときに保存。プロジェクトを開くと、音と OSC の項目はプロジェクトの値で上書きされる）。壊れていたら `settings.<日時>.bad.json` に移して既定の設定で起動し、画面に知らせる。読めなかった（ほかのプログラムが使用中など）ときは既定の設定で起動し、その回は保存しない |
 | `%LOCALAPPDATA%\Chainlet\WebView2` | WebView2 のデータ |
 | `%LOCALAPPDATA%\Chainlet\vst3-classes.json` | VST3 の中身の一覧（キャッシュ。消すと次回に読み直す） |
 | `%LOCALAPPDATA%\Chainlet\loading.json` | 読み込みの途中経過。読み込みの間だけ置き、終わったら消す。次の起動で残っていれば、前回は途中で終わったと判断する |
@@ -158,7 +159,7 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 | `engine/vcpkg.json` | エンジンの依存ライブラリ（liblo, pkgconf） |
 | `src/CarlaHost.Interop/` | エンジン DLL の C# ラッパー |
 | `src/CarlaHost.Core/` | 設定・プロジェクト・ファイルの読み書き、プラグインフォルダの走査と VST3 の一覧、ログ、画面の移動の許可（WPF 非依存） |
-| `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、C# との通信仕様は `BRIDGE.md` |
+| `src/CarlaHost.App/` | WPF + WebView2 アプリ。画面は `wwwroot/`、画面と C# の文言は `wwwroot/i18n/<言語>.json`、C# との通信仕様は `BRIDGE.md` |
 | `tests/CarlaHost.Tests/` | xUnit テスト |
 | `scripts/` | ビルド・テスト・インストーラー作成（`pack.ps1`）のスクリプト。`make-icon.ps1` はアプリのアイコン（`src/CarlaHost.App/app.ico`）を描き直す |
 | `docs/` | README の画像 |

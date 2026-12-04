@@ -94,14 +94,14 @@ public sealed class ProjectFile
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Chainlet のプロジェクトとして読めません: " + ex.Message, ex);
+            throw new InvalidDataException(Strings.T("project.unreadable", ("reason", ex.Message)), ex);
         }
         if (f is null || f.Format != FormatName)
-            throw new InvalidDataException("Chainlet のプロジェクトではありません。");
+            throw new InvalidDataException(Strings.T("project.notChainlet"));
         if (f.Version > CurrentVersion)
-            throw new InvalidDataException($"新しい版の Chainlet で保存されたプロジェクトです（形式の版 {f.Version}）。");
+            throw new InvalidDataException(Strings.T("project.newerVersion", ("version", f.Version)));
         if (string.IsNullOrWhiteSpace(f.Rack))
-            throw new InvalidDataException("プロジェクトにラックの内容がありません。");
+            throw new InvalidDataException(Strings.T("project.noRack"));
         f.Settings = (f.Settings ?? new()).Normalized();
         return f;
     }

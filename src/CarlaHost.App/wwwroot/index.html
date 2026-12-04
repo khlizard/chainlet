@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,16 +11,17 @@
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/app.js"></script>
 </head>
+<!-- 文言は i18n/<言語>.json。data-i18n（本文）・data-i18n-aria（aria-label）・data-i18n-title（title）のキーを js/i18n.js が入れる -->
 <body>
   <header class="topbar" id="topbar">
-    <button type="button" class="btn" id="menu-button" popovertarget="main-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu">メニュー</button>
-    <div class="menu" id="main-menu" role="menu" aria-label="メニュー" popover></div>
+    <button type="button" class="btn" id="menu-button" popovertarget="main-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu"><span data-i18n="menu.button"></span></button>
+    <div class="menu" id="main-menu" role="menu" data-i18n-aria="menu.button" popover></div>
     <h1 class="app-name">Chainlet</h1>
     <div class="engine-status" id="engine-status"></div>
     <div class="engine-status" id="runtime-status"></div>
     <div class="io-meters" id="io-meters">
-      <span class="io-meter"><span>入力</span><button type="button" class="btn toggle" role="switch" id="in-active" aria-checked="true" aria-label="入力 ON">ON</button></span>
-      <span class="io-meter"><span>出力</span><button type="button" class="btn toggle" role="switch" id="out-active" aria-checked="true" aria-label="出力 ON">ON</button></span>
+      <span class="io-meter"><span data-i18n="topbar.input"></span><button type="button" class="btn toggle" role="switch" id="in-active" aria-checked="true">ON</button></span>
+      <span class="io-meter"><span data-i18n="topbar.output"></span><button type="button" class="btn toggle" role="switch" id="out-active" aria-checked="true">ON</button></span>
     </div>
     <button type="button" class="btn" id="osc-status"></button>
     <span class="project-name" id="project-name"></span>
@@ -28,38 +29,38 @@
   </header>
 
   <div class="error-bar" id="error-bar" role="alert" hidden>
-    <strong class="error-label">エラー</strong>
+    <strong class="error-label" data-i18n="error.label"></strong>
     <span class="error-text selectable" id="error-text"></span>
-    <button type="button" class="btn" id="error-close">閉じる</button>
+    <button type="button" class="btn" id="error-close" data-i18n="common.close"></button>
   </div>
 
   <main class="layout">
     <section class="pane rack-pane" aria-labelledby="rack-h">
-      <h2 class="pane-title" id="rack-h">プラグインラック</h2>
+      <h2 class="pane-title" id="rack-h" data-i18n="rack.title"></h2>
       <div id="rack"></div>
     </section>
-    <section class="pane detail-pane" id="detail" aria-label="選択中のプラグイン"></section>
+    <section class="pane detail-pane" id="detail" data-i18n-aria="detail.region"></section>
   </main>
 
   <dialog id="add-dialog" aria-labelledby="add-h">
     <div class="dialog-head">
-      <h2 id="add-h">プラグインを追加</h2>
-      <button type="button" class="btn btn-icon" id="add-close" aria-label="閉じる"></button>
+      <h2 id="add-h" data-i18n="add.title"></h2>
+      <button type="button" class="btn btn-icon" id="add-close" data-i18n-aria="common.close"></button>
     </div>
     <div class="dialog-body">
       <div class="field">
-        <label for="add-search">名前で絞り込み（空白で区切るとすべての語を含むものだけ）</label>
+        <label for="add-search" data-i18n="add.search"></label>
         <input type="search" id="add-search" autocomplete="off">
       </div>
       <div class="add-actions">
-        <button type="button" class="btn" id="add-from-dialog">ファイルを選択…</button>
+        <button type="button" class="btn" id="add-from-dialog" data-i18n="add.chooseFile"></button>
       </div>
       <p id="add-status" class="list-note" role="status"></p>
       <div id="add-list" class="add-list"></div>
       <section class="folders" aria-labelledby="folders-h">
-        <h3 id="folders-h">フォルダ設定</h3>
+        <h3 id="folders-h" data-i18n="add.folders"></h3>
         <ul id="folder-list" class="folder-list"></ul>
-        <button type="button" class="btn" id="folder-add">フォルダを追加…</button>
+        <button type="button" class="btn" id="folder-add" data-i18n="add.addFolder"></button>
       </section>
     </div>
   </dialog>
@@ -67,97 +68,97 @@
   <dialog id="audio-dialog" aria-labelledby="audio-h">
     <form id="audio-form" novalidate>
       <div class="dialog-head">
-        <h2 id="audio-h">オーディオ設定</h2>
-        <button type="button" class="btn btn-icon" id="audio-close" aria-label="閉じる"></button>
+        <h2 id="audio-h" data-i18n="audio.title"></h2>
+        <button type="button" class="btn btn-icon" id="audio-close" data-i18n-aria="common.close"></button>
       </div>
       <div class="dialog-body">
         <fieldset class="field-stack" id="audio-fields">
-          <legend class="visually-hidden">オーディオ設定</legend>
+          <legend class="visually-hidden" data-i18n="audio.title"></legend>
           <div class="field">
-            <label for="au-driver">ドライバ</label>
+            <label for="au-driver" data-i18n="audio.driver"></label>
             <select id="au-driver"></select>
           </div>
           <div class="field">
-            <label for="au-device">デバイス</label>
+            <label for="au-device" data-i18n="audio.device"></label>
             <select id="au-device"></select>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="au-rate">サンプルレート</label>
+              <label for="au-rate" data-i18n="audio.sampleRate"></label>
               <select id="au-rate"></select>
             </div>
             <div class="field">
-              <label for="au-buffer">バッファサイズ</label>
+              <label for="au-buffer" data-i18n="audio.bufferSize"></label>
               <select id="au-buffer"></select>
             </div>
           </div>
           <div class="field check-field">
             <input type="checkbox" id="au-osc">
-            <label for="au-osc">OSC を有効にする</label>
+            <label for="au-osc" data-i18n="audio.oscEnabled"></label>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="au-udp">UDP ポート（1024〜65535）</label>
+              <label for="au-udp" data-i18n="audio.udpPort"></label>
               <input type="number" id="au-udp" min="1024" max="65535" step="1" required>
             </div>
             <div class="field">
-              <label for="au-tcp">TCP ポート（1024〜65535）</label>
+              <label for="au-tcp" data-i18n="audio.tcpPort"></label>
               <input type="number" id="au-tcp" min="1024" max="65535" step="1" required>
             </div>
           </div>
           <div class="field check-field">
             <input type="checkbox" id="au-osc-remote">
-            <label for="au-osc-remote">他の機器からの OSC を受け付ける（オフのときはこの PC からだけ）</label>
+            <label for="au-osc-remote" data-i18n="audio.oscRemote"></label>
           </div>
           <div class="field">
-            <label for="au-client">クライアント名（OSC アドレスの先頭）</label>
-            <input type="text" id="au-client" autocomplete="off" required maxlength="64" pattern="[A-Za-z0-9_\-]+" title="半角の英数字と _ - だけ">
+            <label for="au-client" data-i18n="audio.clientName"></label>
+            <input type="text" id="au-client" autocomplete="off" required maxlength="64" pattern="[A-Za-z0-9_\-]+" data-i18n-title="audio.clientNameHint">
           </div>
           <div class="field-group" role="group" aria-labelledby="routing-h">
-            <h3 id="routing-h">入出力チャンネル</h3>
+            <h3 id="routing-h" data-i18n="audio.routing"></h3>
             <div class="field-row">
               <div class="field">
-                <label for="au-in-l">入力 L</label>
+                <label for="au-in-l" data-i18n="audio.inputLeft"></label>
                 <select id="au-in-l"></select>
               </div>
               <div class="field">
-                <label for="au-in-r">入力 R</label>
+                <label for="au-in-r" data-i18n="audio.inputRight"></label>
                 <select id="au-in-r"></select>
               </div>
             </div>
             <div class="field-row">
               <div class="field">
-                <label for="au-out-l">出力 L</label>
+                <label for="au-out-l" data-i18n="audio.outputLeft"></label>
                 <select id="au-out-l"></select>
               </div>
               <div class="field">
-                <label for="au-out-r">出力 R</label>
+                <label for="au-out-r" data-i18n="audio.outputRight"></label>
                 <select id="au-out-r"></select>
               </div>
             </div>
-            <p class="muted" id="routing-note" hidden>エンジンが動作中のときに選べます。</p>
-            <p class="muted">ドライバやデバイスを変えたあとは、適用してから選び直してください。</p>
+            <p class="muted" id="routing-note" data-i18n="audio.routingNeedsEngine" hidden></p>
+            <p class="muted" data-i18n="audio.routingAfterApply"></p>
           </div>
         </fieldset>
       </div>
       <div class="dialog-foot">
         <p class="form-error" id="audio-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary" id="audio-apply">適用</button>
+        <button type="submit" class="btn btn-primary" id="audio-apply"></button>
       </div>
     </form>
   </dialog>
 
   <dialog id="about-dialog" class="dialog-narrow" aria-labelledby="about-h">
     <div class="dialog-head">
-      <h2 id="about-h">このアプリについて</h2>
-      <button type="button" class="btn btn-icon" id="about-close" aria-label="閉じる"></button>
+      <h2 id="about-h" data-i18n="about.title"></h2>
+      <button type="button" class="btn btn-icon" id="about-close" data-i18n-aria="common.close"></button>
     </div>
     <div class="dialog-body">
       <p class="selectable" id="about-version"></p>
-      <p class="muted">ライセンスは GPL-3.0-or-later。ソースコードは <span class="selectable" id="about-source"></span> にあります。</p>
+      <p class="muted" id="about-license-text"></p>
       <div class="add-actions">
-        <button type="button" class="btn" id="about-license">ライセンスを開く</button>
-        <button type="button" class="btn" id="about-notices">同梱ソフトの表示を開く</button>
+        <button type="button" class="btn" id="about-license" data-i18n="about.openLicense"></button>
+        <button type="button" class="btn" id="about-notices" data-i18n="about.openNotices"></button>
       </div>
     </div>
   </dialog>

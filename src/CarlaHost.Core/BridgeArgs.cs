@@ -11,7 +11,7 @@ public static class BridgeArgs
     public static JsonElement Prop(JsonElement a, string n)
     {
         if (a.ValueKind != JsonValueKind.Object || !a.TryGetProperty(n, out var v))
-            throw new ArgumentException("引数がありません: " + n);
+            throw new ArgumentException(Strings.T("args.missing", ("name", n)));
         return v;
     }
 
@@ -21,17 +21,17 @@ public static class BridgeArgs
     private static int ToInt(JsonElement v, string n)
     {
         if (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double d))
-            throw new ArgumentException("整数で指定してください: " + n);
+            throw new ArgumentException(Strings.T("args.integer", ("name", n)));
         double r = Math.Round(d);
         if (!(r >= int.MinValue && r <= int.MaxValue))
-            throw new ArgumentException("整数で指定してください: " + n);
+            throw new ArgumentException(Strings.T("args.integer", ("name", n)));
         return (int)r;
     }
 
     public static int NonNegInt(JsonElement a, string n)
     {
         int v = Int(a, n);
-        if (v < 0) throw new ArgumentException("0 以上を指定してください: " + n);
+        if (v < 0) throw new ArgumentException(Strings.T("args.nonNegative", ("name", n)));
         return v;
     }
 
@@ -39,22 +39,22 @@ public static class BridgeArgs
     {
         var p = Prop(a, n);
         if (p.ValueKind != JsonValueKind.Number || !p.TryGetDouble(out double d))
-            throw new ArgumentException("数で指定してください: " + n);
+            throw new ArgumentException(Strings.T("args.number", ("name", n)));
         float v = (float)d;
-        if (!float.IsFinite(v)) throw new ArgumentException("値が大きすぎます: " + n);
+        if (!float.IsFinite(v)) throw new ArgumentException(Strings.T("args.tooLarge", ("name", n)));
         return v;
     }
 
     public static int Port(JsonElement a, string n)
     {
         int v = Int(a, n);
-        if (v is < 0 or > 65535) throw new ArgumentException("OSC のポートは 0〜65535 で指定してください（0 は空いている番号を使う）");
+        if (v is < 0 or > 65535) throw new ArgumentException(Strings.T("args.port"));
         return v;
     }
 
     public static int? InRange(int? v, int min, int max, string label)
     {
-        if (v is { } x && (x < min || x > max)) throw new ArgumentException($"{label}は {min}〜{max} で指定してください");
+        if (v is { } x && (x < min || x > max)) throw new ArgumentException(Strings.T("args.range", ("label", label), ("min", min), ("max", max)));
         return v;
     }
 
@@ -63,7 +63,7 @@ public static class BridgeArgs
     {
         name = name.Trim();
         if (name.Length > 0 && !AppSettings.IsValidClientName(name))
-            throw new ArgumentException("クライアント名は半角の英数字と _ - だけで、64 文字までにしてください");
+            throw new ArgumentException(Strings.T("args.clientName"));
         return name;
     }
 
@@ -74,7 +74,7 @@ public static class BridgeArgs
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            _ => throw new ArgumentException("true か false で指定してください: " + n),
+            _ => throw new ArgumentException(Strings.T("args.boolean", ("name", n))),
         };
     }
 
@@ -86,7 +86,7 @@ public static class BridgeArgs
         {
             JsonValueKind.String => p.GetString() ?? "",
             JsonValueKind.Null => "",
-            _ => throw new ArgumentException("文字列で指定してください: " + n),
+            _ => throw new ArgumentException(Strings.T("args.string", ("name", n))),
         };
     }
 
@@ -107,11 +107,11 @@ public static class BridgeArgs
     public static IReadOnlyList<string> StrArray(JsonElement a, string n)
     {
         var p = Prop(a, n);
-        if (p.ValueKind != JsonValueKind.Array) throw new ArgumentException("配列で指定してください: " + n);
+        if (p.ValueKind != JsonValueKind.Array) throw new ArgumentException(Strings.T("args.array", ("name", n)));
         var list = new List<string>();
         foreach (var x in p.EnumerateArray())
         {
-            if (x.ValueKind != JsonValueKind.String) throw new ArgumentException("文字列の配列で指定してください: " + n);
+            if (x.ValueKind != JsonValueKind.String) throw new ArgumentException(Strings.T("args.stringArray", ("name", n)));
             list.Add(x.GetString() ?? "");
         }
         return list;
@@ -123,5 +123,5 @@ public static class BridgeArgs
 
     /// <summary>画面に返すエラー文。想定外の例外は詳細を隠す（詳細はログに書く）。</summary>
     public static string ErrorText(Exception ex)
-        => IsExpected(ex) ? ex.Message : "予期しないエラーが起きました（詳しくはログを見てください）";
+        => IsExpected(ex) ? ex.Message : Strings.T("error.unexpected");
 }

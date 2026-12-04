@@ -53,6 +53,7 @@ export function createMock(emit) {
     lastProject: null,
     inputLeft: 1, inputRight: 2, outputLeft: 1, outputRight: 2,
     theme: "auto",
+    language: "auto",
   };
   let projectPath = null;
   let modified = false;
@@ -103,7 +104,7 @@ export function createMock(emit) {
   const list = () => { renumber(); return clone(plugins); };
   const find = (id) => {
     const p = plugins[id];
-    if (!p) throw new Error(`プラグイン ${id} が見つかりません`);
+    if (!p) throw new Error(`plugin not found: ${id}`);
     return p;
   };
 
@@ -122,6 +123,13 @@ export function createMock(emit) {
     getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/khlizard/chainlet" } }),
     openDocument: () => null,
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
+    // 本物のホストと同じく、auto は表示言語（ここではブラウザの言語）から決める
+    setLanguage: ({ language }) => {
+      settings.language = language;
+      const nav = (navigator.language || "").slice(0, 2).toLowerCase();
+      const resolved = language === "auto" ? (nav === "ja" ? "ja" : "en") : language;
+      return { settings: clone(settings), language: resolved };
+    },
     setRackActive: ({ target, active }) => { rackActive[target] = !!active; return null; },
     clearXruns: () => { xruns = 0; return null; },
     listDrivers: () => clone(drivers),
@@ -134,7 +142,7 @@ export function createMock(emit) {
       Object.assign(settings, { driver: a.driver, device: a.device, sampleRate: a.sampleRate, bufferSize: a.bufferSize, oscEnabled: a.oscEnabled, oscTcpPort: a.oscTcpPort, oscUdpPort: a.oscUdpPort, oscAllowRemote: a.oscAllowRemote, clientName: a.clientName });
       if (a.driver === "ASIO" && !a.device) {
         running = false;
-        lastError = "ASIO ではデバイスの指定が必要です";
+        lastError = "ASIO needs a device (mock)";
       } else {
         running = true;
         lastError = null;
@@ -144,7 +152,7 @@ export function createMock(emit) {
       return e;
     },
     setAudioRouting: ({ inputLeft, inputRight, outputLeft, outputRight }) => {
-      if ([inputLeft, inputRight, outputLeft, outputRight].some((v) => !Number.isInteger(v) || v < 0)) throw new Error("0 以上を指定してください");
+      if ([inputLeft, inputRight, outputLeft, outputRight].some((v) => !Number.isInteger(v) || v < 0)) throw new Error("must be 0 or more (mock)");
       Object.assign(settings, { inputLeft, inputRight, outputLeft, outputRight });
       return clone(settings);
     },
@@ -166,7 +174,7 @@ export function createMock(emit) {
     },
     setParameter: ({ pluginId, paramId, value }) => {
       const q = find(pluginId).parameters.find((x) => x.id === paramId);
-      if (!q) throw new Error("パラメータが見つかりません");
+      if (!q) throw new Error("parameter not found (mock)");
       q.value = clamp(value, q.min, q.max);
       q.text = fmtText(q);
       return { text: q.text };
@@ -209,7 +217,7 @@ export function createMock(emit) {
     async handle(msg) {
       try {
         const fn = commands[msg.cmd];
-        if (!fn) throw new Error(`未対応のコマンド: ${msg.cmd}`);
+        if (!fn) throw new Error(`unknown command (mock): ${msg.cmd}`);
         const result = await fn(msg.args || {});
         if (RACK_CHANGING.has(msg.cmd) && result !== null) setTimeout(() => emit("pluginsChanged", list()), 20);
         if (MODIFYING.has(msg.cmd) && !modified) { modified = true; emit("engineState", engine()); }

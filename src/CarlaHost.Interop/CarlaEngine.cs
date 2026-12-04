@@ -35,7 +35,7 @@ public sealed class CarlaEngine : IDisposable
     public CarlaEngine()
     {
         _handle = CarlaNative.carla_standalone_host_init();
-        if (_handle == 0) throw new InvalidOperationException("carla_standalone_host_init が NULL を返した。");
+        if (_handle == 0) throw new InvalidOperationException("carla_standalone_host_init returned NULL.");
         s_current = this;
         CarlaNative.carla_set_engine_callback(_handle, s_callbackPtr, 0);
         // ラックの ON/OFF はエンジン側（プロセスで1つ）が覚えている。新しいインスタンスは両方 ON から始める
@@ -217,7 +217,7 @@ public sealed class CarlaEngine : IDisposable
 
     private bool Check(bool ok)
     {
-        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle)) ?? "不明なエラー";
+        if (!ok) LastError = NullableStr(CarlaNative.carla_get_last_error(_handle)) ?? "unknown error";
         return ok;
     }
 

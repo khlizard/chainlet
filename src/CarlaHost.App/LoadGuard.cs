@@ -186,29 +186,34 @@ public sealed class LoadGuard : IDisposable
 
     private static (string Message, List<Choice> Choices) Describe(LoadRecord r)
     {
-        var wait = new Choice("待つ", null);
-        string seconds = $"{HangAfter.TotalSeconds:0} 秒";
+        var wait = new Choice(Strings.T("hang.wait"), null);
+        long seconds = (long)HangAfter.TotalSeconds;
         if (r.Stage == LoadRecord.StageEngine)
         {
-            string device = $"オーディオデバイス「{r.Device}」（{r.Driver}）";
+            string device = DeviceLabel(r);
             if (r.Operation == LoadRecord.ProbeDevice)
-                return ($"{device}を調べる処理が {seconds}以上終わりません。ドライバが応答していない可能性があります。",
-                    [wait, new("終了して、起動し直す", LoadRecord.Restart)]);
-            return ($"{device}を開く処理が {seconds}以上終わりません。ドライバが応答していない可能性があります。",
-                [wait, new("終了して、エンジンを起動せずに起動し直す（オーディオ設定を確認してから適用する）", LoadRecord.NoEngine)]);
+                return (Strings.N("hang.probe", seconds, ("device", device)),
+                    [wait, new(Strings.T("hang.restart"), LoadRecord.Restart)]);
+            return (Strings.N("hang.open", seconds, ("device", device)),
+                [wait, new(Strings.T("hang.restartNoEngine"), LoadRecord.NoEngine)]);
         }
         string plugin = PluginLabel(r);
+        string message = Strings.N("hang.plugin", seconds, ("plugin", plugin));
         if (r.Operation == LoadRecord.AddPlugin || r.Project is null)
-            return ($"{plugin}の読み込みが {seconds}以上終わりません。プラグインが応答していない可能性があります。",
-                [wait, new("終了して、起動し直す", LoadRecord.Restart)]);
-        return ($"{plugin}の読み込みが {seconds}以上終わりません。プラグインが応答していない可能性があります。",
+            return (message, [wait, new(Strings.T("hang.restart"), LoadRecord.Restart)]);
+        return (message,
             [wait,
-             new("終了して、このプラグインを外して起動し直す", LoadRecord.SkipPlugin),
-             new("終了して、プロジェクトを開かずに起動し直す", LoadRecord.NoProject)]);
+             new(Strings.T("hang.restartSkipPlugin"), LoadRecord.SkipPlugin),
+             new(Strings.T("hang.restartNoProject"), LoadRecord.NoProject)]);
     }
 
     internal static string PluginLabel(LoadRecord r) =>
-        r.PluginIndex >= 0 ? $"「{r.PluginName}」（ラックの {r.PluginIndex} 番）" : $"「{r.PluginName}」";
+        r.PluginIndex >= 0
+            ? Strings.T("recover.pluginAt", ("name", r.PluginName), ("index", r.PluginIndex))
+            : Strings.T("recover.plugin", ("name", r.PluginName));
+
+    internal static string DeviceLabel(LoadRecord r) =>
+        Strings.T("recover.device", ("device", r.Device), ("driver", r.Driver));
 
     internal static string Summary(LoadRecord r) =>
         $"{r.Operation} / {(r.Stage == "" ? "-" : r.Stage)} / {r.Driver} {r.Device} / {r.Project} / #{r.PluginIndex} {r.PluginName}";
