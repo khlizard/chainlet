@@ -62,7 +62,7 @@ Dummy ドライバでエンジンを起動し、内蔵プラグインのパラ�
 GitHub Actions で出す。配るものは手元でなく CI で作る（毎回同じ環境で作るため）。
 
 1. `src/CarlaHost.App/CarlaHost.App.csproj` の `<Version>` を上げ、`CHANGELOG.md` の先頭にその版の節（`## <版>`）を足してコミットする
-2. `master` を push し、CI（`.github/workflows/ci.yml`：ビルドとテスト）が通るのを待つ
+2. `main` を push し、CI（`.github/workflows/ci.yml`：ビルドとテスト）が通るのを待つ
 3. `git tag v<版>` → `git push origin v<版>`。`.github/workflows/release.yml` が次を行う
    - タグと csproj の版が同じか、CHANGELOG にその版の節があるかを確かめる（無ければ止まる）
    - ビルドとテスト、前の版のパッケージの取得（差分の更新を作るため）、`pack.ps1`
