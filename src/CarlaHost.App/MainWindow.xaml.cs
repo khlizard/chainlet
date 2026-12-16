@@ -16,17 +16,20 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        // 文言（画面の JS と同じファイル）。メニューを作る前に読む。エンジンや復帰のダイアログより先に言語を決める
+        var settings = SettingsStore.Load(SettingsStore.DefaultPath);
+        Strings.Load(Path.Combine(AppContext.BaseDirectory, "wwwroot", "i18n"));
+        Strings.Use(Strings.Resolve(settings.Language));
         InitializeComponent();
         FitToWorkArea();
         // 画面が出るまでの背景を、ページの背景色（tokens.css の --bg）に合わせてちらつきを抑える
-        var settings = SettingsStore.Load(SettingsStore.DefaultPath);
         _theme = settings.Theme;
-        // 文言（画面の JS と同じファイル）。エンジンや復帰のダイアログより先に言語を決める
-        Strings.Load(Path.Combine(AppContext.BaseDirectory, "wwwroot", "i18n"));
-        Strings.Use(Strings.Resolve(settings.Language));
         ApplyTheme();
         SourceInitialized += (_, _) => ApplyTheme(); // タイトルバーはウィンドウハンドルができてから
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        MainMenu.ExitRequested += Close;
+        MainMenu.AttachKeys(WebView);
+        WebView.GotFocus += (_, _) => MainMenu.CloseAll(); // 画面（別プロセスの窓）を押してもメニューは自分では閉じない
         StartActivationListener();
     }
 
@@ -103,6 +106,8 @@ public partial class MainWindow : Window
         WebView.DefaultBackgroundColor = bg;
         Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(bg.R, bg.G, bg.B));
 
+        MainMenu.ApplyTheme(dark);
+
         nint hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != 0)
         {
@@ -128,10 +133,10 @@ public partial class MainWindow : Window
         ApplyTheme();
     }
 
-    // 「自動」のとき、Windows の設定変更に追従する
+    // 「自動」のときの Windows のテーマと、ハイコントラストの切り替えに追従する
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General && _theme == "auto") Dispatcher.BeginInvoke(ApplyTheme);
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Accessibility) Dispatcher.BeginInvoke(ApplyTheme);
     }
 
     // WebView2 のブラウザとしての動作を止める設定
@@ -146,6 +151,8 @@ public partial class MainWindow : Window
             _service.ExitForUpdateRequested += () => Dispatcher.BeginInvoke(() => { _exitForUpdate = true; Close(); });
             StateChanged += (_, _) => { if (_service is { } sv) sv.UiVisible = WindowState != WindowState.Minimized; };
             _bridge = new Bridge(_service);
+            _bridge.MenuChanged += MainMenu.Update;
+            MainMenu.Invoked += _bridge.SendMenu;
         }
         catch (Exception ex)
         {
@@ -175,6 +182,7 @@ public partial class MainWindow : Window
                 void OnFirstNavigation(object? s, CoreWebView2NavigationCompletedEventArgs a)
                 {
                     core.NavigationCompleted -= OnFirstNavigation;
+                    if (IsActive) WebView.Focus(); // Ctrl+S などは画面で受けるので、最初から画面にフォーカスを置く
                     _service?.BeginStart();
                     _service?.BeginCheckForUpdates(TimeSpan.FromSeconds(10));
                 }

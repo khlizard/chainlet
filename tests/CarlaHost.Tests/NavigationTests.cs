@@ -20,7 +20,7 @@ public class NavigationTests
     [InlineData("https://carlahost.example:8443/index.html")]
     [InlineData("https://user@carlahost.example/index.html")]
     [InlineData("file:///C:/Users/me/song.wav")]
-    [InlineData("https://github.com/khlizard/chainlet")]
+    [InlineData("https://github.com/tokage-works/chainlet")]
     public void IsAppUri_RejectsOthers(string uri) => Assert.False(AppNavigation.IsAppUri(new Uri(uri)));
 
     [Fact]

@@ -6,6 +6,7 @@ const TIMEOUT_MS = 30000;
 const NO_TIMEOUT = new Set([
   "openProject", "saveProject", "browseFolder", "addPluginFromDialog",
   "listPluginFiles", "addPlugin", "applyAudioSettings", "getDeviceInfo", "listDrivers", "showPluginUi", "newProject",
+  "setMenu", // ファイル選択などのダイアログを出している間は、ホストが受け取れない
 ]);
 const pending = new Map();
 const handlers = new Map();

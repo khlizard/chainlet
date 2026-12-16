@@ -5,13 +5,14 @@ import { startPresenter, dispatch } from "./presenter.js";
 import { mountTopbar } from "./topbar.js";
 import { mountRack } from "./rack.js";
 import { mountDetail } from "./detail.js";
-import { mountMenu } from "./menu.js";
+import { initShortcuts } from "./shortcuts.js";
 import { mountAdd } from "./addplugin.js";
 import { mountAudio } from "./audio.js";
 import { mountAbout } from "./about.js";
 import { mountMeters } from "./meters.js";
 
 initGuards();
+initShortcuts(dispatch);
 // 文言を読んでからビューを作る（違う言語や空の画面が一瞬出ないように）
 let lang = "en";
 try {
@@ -24,7 +25,6 @@ startPresenter({
   topbar: mountTopbar(dispatch),
   rack: mountRack(dispatch),
   detail: mountDetail(dispatch),
-  menu: mountMenu(dispatch),
   add: mountAdd(dispatch),
   audio: mountAudio(dispatch),
   about: mountAbout(dispatch),

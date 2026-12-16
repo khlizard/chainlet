@@ -18,6 +18,7 @@ JS 側は、30 秒たっても応答が無ければ失敗として扱う（`brid
 
 - `openProject`、`saveProject`、`browseFolder`、`addPluginFromDialog`
 - `listPluginFiles`、`addPlugin`、`applyAudioSettings`、`getDeviceInfo`、`listDrivers`、`showPluginUi`、`newProject`
+- `setMenu`（ファイル選択などのダイアログを出している間は、C# が受け取れないため）
 
 ## 応答（C# → JS）
 
@@ -105,8 +106,10 @@ type PluginFile = {
 | `getState` | — | `{ engine: EngineState, settings: Settings, plugins: Plugin[], app: { version, sourceUrl }, update: { version } | null }`（`app` は「このアプリについて」の表示用。`update` はダウンロードを終えた新しい版） |
 | `applyUpdate` | — | `null`（ダウンロード済みの新しい版を入れて起動し直す。ホストはこのあとウィンドウを閉じる。未保存の変更の確認はしないので、画面が先に聞く。準備のできた版が無ければエラー） |
 | `openDocument` | `{ name: "license" \| "notices" }` | `null`（同梱の `LICENSE.txt` / `THIRD-PARTY-NOTICES.txt` を既定のアプリで開く） |
+| `openLink` | `{ name: "site" \| "repository" \| "x" \| "booth" }` | `null`（制作者のサイトなどを既定のブラウザで開く。URL は C# 側に決め打ち。ほかの名前はエラー） |
 | `setTheme` | `{ theme }`（"auto" / "light" / "dark"。それ以外はエラー） | `Settings`（保存し、ページの配色（`prefers-color-scheme`）とタイトルバーをその場で切り替える） |
 | `setLanguage` | `{ language }`（"auto" / "ja" / "en"。それ以外はエラー） | `{ settings: Settings, language: "ja" \| "en" }`（保存し、C# の文言をその場で切り替える。`language` は "auto" を解決した実際の言語。ブラウザの入力欄の検証の文は WebView2 の起動時の言語のままで、次の起動から変わる） |
+| `setMenu` | `{ canOperate: boolean, canAbout: boolean, theme, language }` | `null`（メインメニュー（`MainMenu.cs`）の状態。`canOperate` はファイル操作とオーディオ設定、`canAbout` は「このアプリについて」を選べるか。`theme`・`language` は選択中の値（設定の値。"auto" を含む）。受け取るたびに、文言も今の言語に直す。画面は変わったときだけ送る。最初に届くまで選べるのは「終了」だけ） |
 | `setRackActive` | `{ target: "input" \| "output", active: boolean }` | `null`（ラックの入力または出力を ON/OFF。OSC で変わったときは `engineState` で届く） |
 | `clearXruns` | — | `null`（音切れの回数を 0 に戻す） |
 | `listDrivers` | — | `Driver[]`（ASIO で動作中は、ASIO のデバイス一覧に起動前に読んだ値を返す） |
@@ -137,6 +140,7 @@ type PluginFile = {
 | `pluginsChanged` | `Plugin[]` | 追加・削除・並べ替え・プロジェクト読み込み（OSC 経由の追加・削除も含む） |
 | `parameterChanged` | `{ pluginId, paramId, value, text }` | 値の変化（OSC・プラグイン画面からの変更を含む） |
 | `pluginStateChanged` | `{ pluginId, active, volume, dryWet, uiVisible }` | 有効・音量・Dry/Wet・画面表示の変化 |
+| `menu` | `{ command, value }` | メインメニューで項目を選んだとき。`command` は `new` / `open` / `save` / `saveAs` / `audio` / `about` / `theme` / `language`。`value` は `theme`・`language` のときの値で、ほかは null。実行するかは画面が決める（「終了」はホストがウィンドウを閉じ、画面には送らない） |
 | `error` | `{ message }` | エンジンからのエラー |
 | `levels` | `{ rack: [inL, inR, outL, outR], plugins: [outL, outR][] }` | 音量ゲージ用のピーク値。線形 0〜1（1.0 で頭打ち）、前回送ってからの最大値。動作中に約 25 回/秒。`plugins` はラックの順。無音が続く間は 0 を 1 回送ったあと送らない |
 | `updateReady` | `{ version }` | 新しい版のダウンロードを終えたとき（インストールした Chainlet で、起動の約 10 秒後に 1 回だけ探す。`checkForUpdates` が false なら探さない） |

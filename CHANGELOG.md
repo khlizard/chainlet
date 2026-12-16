@@ -3,6 +3,20 @@
 版ごとの変更。リリースの説明には、その版の節を使う。
 Changes in each version. The section for a version is used as its release notes.
 
+## 0.5.3
+
+### 日本語
+
+- 画面左上の「メニュー」を、Windows 標準のメニューバー（ファイル・設定・ヘルプ）に替えた。Alt や F10、Alt+F などのキーでも使える。「ファイル」に「終了」を足した
+- 配布元を GitHub の tokage-works に移した（https://github.com/tokage-works/chainlet ）。古い URL は新しい場所へ転送される
+- 「このアプリについて」に、制作者（tokage works）のサイト・GitHub・X・BOOTH へのリンクを足した
+
+### English
+
+- The Menu button at the top left is now a standard Windows menu bar (File, Settings, Help). It also works with Alt, F10 and keys such as Alt+F. File now has Exit
+- The project has moved to tokage-works on GitHub (https://github.com/tokage-works/chainlet ). The old URL redirects to the new one
+- About Chainlet now has links to the author (tokage works): website, GitHub, X and BOOTH
+
 ## 0.5.2
 
 ### 日本語

@@ -5,7 +5,7 @@ Chainlet is free software, licensed under the GNU General Public License,
 version 3 or (at your option) any later version. See LICENSE.txt (LICENSE in
 the source tree) for the full text.
 
-Source code: https://github.com/khlizard/chainlet
+Source code: https://github.com/tokage-works/chainlet
 
 The installer contains the components below. License texts that the
 components require to be distributed with binaries are reproduced at the end

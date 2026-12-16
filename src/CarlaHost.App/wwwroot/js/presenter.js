@@ -1,5 +1,5 @@
 // ルートの Presenter。画面全体の状態を持つ唯一の場所で、状態機械として操作を一つずつ通す。
-// - ビュー（topbar・rack・detail・menu・addplugin・audio・about）は受け身。props で描き、ユーザーの操作を意図（intent）にして dispatch へ渡すだけ
+// - ビュー（topbar・rack・detail・addplugin・audio・about）は受け身。props で描き、ユーザーの操作を意図（intent）にして dispatch へ渡すだけ
 // - ホストへの要求（bridge.request）とホストからのイベント（bridge.on）を扱うのはここだけ
 // - 同時に走らせる操作は 1 つ（state.op）。実行中に来た操作の意図は捨てる（二重クリック、要求中のショートカットなど）
 import { request, on as onHost } from "./bridge.js";
@@ -24,7 +24,6 @@ const state = {
   op: null, // 実行中の操作の名前
   rackGen: 0, // ラックの構造（並び）が変わるたびに増える。古い構造のまま作られたつまみの送信を捨てる
   dialog: null, // "add" | "audio" | "about"
-  menuOpen: false,
   focus: null, // 次の描画でフォーカスを移す先（ビューの data-fk）
   add: { files: [], loading: false, query: "", seq: 0 },
   audio: { seq: 0, loadingDrivers: false, drivers: [], info: null, applying: false, error: "", form: null, formVersion: 0 },
@@ -36,6 +35,7 @@ let views = null;
 let pendingPlugins = null; // 操作中に届いた pluginsChanged。操作の応答がラックを返さなかったときに使う
 let renderQueued = false;
 let lastEngineError = null;
+let sentMenu = null; // ホストに最後に送ったメニューの状態
 
 const keyOf = (p) => `${p.filename}\n${p.name}`;
 const structureKey = (list) => list.map(keyOf).join("\u0000");
@@ -97,11 +97,25 @@ function render() {
     client: state.engine?.clientName || DEFAULT_CLIENT,
     lang: state.lang,
   });
-  views.menu.render({ open: state.menuOpen, busy, theme: state.settings?.theme || "auto", language: state.settings?.language || "auto", lang: state.lang });
+  sendMenu(busy);
   views.add.render(addProps(busy));
   views.audio.render(audioProps(busy));
   views.about.render({ open: state.dialog === "about", version: state.app?.version ?? "", sourceUrl: state.app?.sourceUrl ?? "", lang: state.lang });
   views.meters.refresh(state.engine?.running);
+}
+
+// メインメニューはホスト（MainMenu.cs）にある。選べるか・選択中の値が変わったときだけ送る
+function sendMenu(busy) {
+  const menu = {
+    canOperate: !busy && !state.dialog,
+    canAbout: !state.dialog,
+    theme: state.settings?.theme || "auto",
+    language: state.settings?.language || "auto",
+  };
+  const key = JSON.stringify([menu, state.lang]); // 言語が変わったら、ホストが文言を入れ直す
+  if (key === sentMenu) return;
+  sentMenu = key;
+  request("setMenu", menu).catch((e) => showError(message(e)));
 }
 
 // プラグイン追加の一覧。絞り込みは、空白（全角を含む）で区切った語をすべて含むもの。各語は名前・メーカー・ファイル名のどれかに含まれればよい
@@ -226,6 +240,18 @@ async function loadState() {
     applyPlugins(s.plugins);
   } catch (e) {
     showError(t("error.loadState", { reason: message(e) }));
+  }
+}
+
+// メインメニューで選ばれた項目を意図に直す
+function onMenu({ command, value }) {
+  switch (command) {
+    case "new": case "open": case "save": case "saveAs": dispatch({ type: "file", name: command }); break;
+    case "audio": dispatch({ type: "openAudio" }); break;
+    case "about": dispatch({ type: "openAbout" }); break;
+    case "theme": dispatch({ type: "setTheme", theme: value }); break;
+    case "language": dispatch({ type: "setLanguage", language: value }); break;
+    default: console.error("unknown menu command", command);
   }
 }
 
@@ -605,14 +631,6 @@ export function dispatch(intent) {
       return true;
 
     // メニュー
-    case "menuToggled":
-      state.menuOpen = !!intent.open;
-      return true;
-    case "closeMenu":
-      if (!state.menuOpen) return false;
-      state.menuOpen = false;
-      invalidate();
-      return true;
     case "setLanguage":
       setLanguage(intent.language);
       return true;
@@ -626,7 +644,6 @@ export function dispatch(intent) {
     // ダイアログ
     case "openAdd":
       if (state.op || state.dialog) return false;
-      state.menuOpen = false;
       state.dialog = "add";
       state.add.query = "";
       invalidate();
@@ -634,12 +651,10 @@ export function dispatch(intent) {
       return true;
     case "openAudio":
       if (state.op || state.dialog) return false;
-      state.menuOpen = false;
       openAudio();
       return true;
     case "openAbout":
       if (state.dialog) return false;
-      state.menuOpen = false;
       state.dialog = "about";
       invalidate();
       return true;
@@ -652,6 +667,9 @@ export function dispatch(intent) {
       state.dialog = null;
       if (intent.name === "audio") state.audio.seq++; // 読み込み中の応答を捨てる
       invalidate();
+      return true;
+    case "openLink":
+      request("openLink", { name: intent.name }).catch((e) => showError(message(e)));
       return true;
     case "openDocument":
       request("openDocument", { name: intent.name }).catch((e) => showError(message(e)));
@@ -725,6 +743,7 @@ export function startPresenter(v, lang) {
     state.runtime = d;
     invalidate();
   });
+  onHost("menu", onMenu);
   onHost("error", (d) => showError(d?.message || t("error.unknown")));
   onHost("updateReady", (d) => {
     state.update = d?.version ? { version: d.version } : null;

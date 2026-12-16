@@ -9,11 +9,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- インストーラーとウィンドウに出る版数。上げてから scripts/pack.ps1 を実行する -->
-    <Version>0.5.2</Version>
-    <Authors>とかげ (khlizard)</Authors>
-    <Copyright>Copyright (C) 2026 とかげ (khlizard)</Copyright>
+    <Version>0.5.3</Version>
+    <Authors>tokage works</Authors>
+    <Copyright>Copyright (C) 2026 tokage works</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/khlizard/chainlet</RepositoryUrl>
+    <RepositoryUrl>https://github.com/tokage-works/chainlet</RepositoryUrl>
     <StartupObject>CarlaHost.App.Program</StartupObject>
   </PropertyGroup>
 

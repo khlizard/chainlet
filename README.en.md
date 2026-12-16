@@ -9,7 +9,7 @@ You can switch plugins on and off and change their parameters over OSC (for exam
 
 ## Install
 
-Download `ChainletApp-win-Setup.exe` from [Releases](https://github.com/khlizard/chainlet/releases) and run it.
+Download `ChainletApp-win-Setup.exe` from [Releases](https://github.com/tokage-works/chainlet/releases) and run it.
 
 - Runs on Windows 11 (x64). No administrator rights needed. It installs to `%LOCALAPPDATA%\ChainletApp` and adds a "Chainlet" shortcut to the desktop and the Start menu.
 - The app is not code-signed, so Windows shows a warning ("Windows protected your PC") the first time. Choose "More info", then "Run anyway".
@@ -27,7 +27,10 @@ Known limitations:
 
 - The engine starts after the window opens, and the last project is reopened. The default driver is WASAPI at 48000 Hz (44100 Hz if that fails).
 - For low latency, use ASIO. WASAPI opens in shared mode, so its latency is higher at the same buffer size.
-- **Menu** has New (Ctrl+N), Open (Ctrl+O), Save (Ctrl+S), Save As (Ctrl+Shift+S), Audio Settings, Theme, Language and About.
+- The menu bar at the top of the window has three menus. Alt or F10 also moves to it.
+  - **File**: New (Ctrl+N), Open (Ctrl+O), Save (Ctrl+S), Save As (Ctrl+Shift+S), Exit
+  - **Settings**: Audio Settings, Theme, Language
+  - **Help**: About
 - **Audio Settings** sets the driver (ASIO / WASAPI / DirectSound), device, sample rate, buffer size, OSC, and which device channels the rack's input and output L/R use. If the engine fails to start, the reason is shown at the top of the window; fix it here and click Apply.
 - **Add Plugin** searches the plugin folders by name. Words separated by spaces must all match (for example `ozone eq`). The folders can be changed in the same dialog.
   - A plugin that exists as both VST2 and VST3 is listed only as VST3.
@@ -94,11 +97,15 @@ Requires Windows 11 (x64), Visual Studio 2026 or 2022 with "Desktop development 
 
 Close Chainlet before building. Details (in Japanese), including the changes made to Carla, are in [docs/development.md](docs/development.md).
 
-To add a language, add `src/CarlaHost.App/wwwroot/i18n/<language>.json` with the same keys as `en.json`, then add the language code to `Strings.Languages` (`src/CarlaHost.Core/Strings.cs`), `LANGUAGES` (`wwwroot/js/i18n.js`) and the Language menu (`LANGUAGE_ITEMS` in `wwwroot/js/menu.js`). The tests check that keys and placeholders match.
+To add a language, add `src/CarlaHost.App/wwwroot/i18n/<language>.json` with the same keys as `en.json`, then add the language code to `Strings.Languages` (`src/CarlaHost.Core/Strings.cs`), `LANGUAGES` (`wwwroot/js/i18n.js`) and the Language menu (`src/CarlaHost.App/MainMenu.cs`). The tests check that keys and placeholders match.
+
+## Author
+
+tokage works ([website](https://tokage-lab.com/), [X](https://x.com/vrctokage), [BOOTH](https://tokageworks.booth.pm/)). The links are also in Help > About Chainlet.
 
 ## License
 
-Copyright (C) 2026 khlizard
+Copyright (C) 2026 tokage works
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). No warranty.
 

@@ -109,7 +109,7 @@ export function mountTopbar(dispatch) {
           }, t("topbar.update", { version: update })));
         }
         // ほかの操作はメインメニュー。よく使う保存だけここに置く
-        actions.append(h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "file", name: "save" }) }, t("menu.save")));
+        actions.append(h("button", { type: "button", class: "btn", disabled: busy, onclick: () => dispatch({ type: "file", name: "save" }) }, t("topbar.save")));
       }
     }
     focusKey(actions, focus);

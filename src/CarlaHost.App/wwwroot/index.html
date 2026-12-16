@@ -14,8 +14,6 @@
 <!-- 文言は i18n/<言語>.json。data-i18n（本文）・data-i18n-aria（aria-label）・data-i18n-title（title）のキーを js/i18n.js が入れる -->
 <body>
   <header class="topbar" id="topbar">
-    <button type="button" class="btn" id="menu-button" popovertarget="main-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="main-menu"><span data-i18n="menu.button"></span></button>
-    <div class="menu" id="main-menu" role="menu" data-i18n-aria="menu.button" popover></div>
     <h1 class="app-name">Chainlet</h1>
     <div class="engine-status" id="engine-status"></div>
     <div class="engine-status" id="runtime-status"></div>
@@ -155,6 +153,13 @@
     </div>
     <div class="dialog-body">
       <p class="selectable" id="about-version"></p>
+      <p data-i18n="about.author"></p>
+      <div class="add-actions">
+        <button type="button" class="btn" id="about-site" data-i18n="about.site"></button>
+        <button type="button" class="btn" id="about-repository">GitHub</button>
+        <button type="button" class="btn" id="about-x">X</button>
+        <button type="button" class="btn" id="about-booth">BOOTH</button>
+      </div>
       <p class="muted" id="about-license-text"></p>
       <div class="add-actions">
         <button type="button" class="btn" id="about-license" data-i18n="about.openLicense"></button>

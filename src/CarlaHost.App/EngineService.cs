@@ -743,7 +743,7 @@ public sealed class EngineService : IDisposable
         return new { engine = GetEngineState(), settings = Settings, plugins = GetPlugins(), app = new { version = AppVersion, sourceUrl = SourceUrl }, update = Updates.ReadyVersion is { } v ? new { version = v } : null };
     }
 
-    public const string SourceUrl = "https://github.com/khlizard/chainlet";
+    public const string SourceUrl = "https://github.com/tokage-works/chainlet";
 
     /// <summary>起動が落ち着いたころに、新しい版を 1 回だけ探す（設定で切っていれば何もしない）。UI スレッドから呼ぶ。</summary>
     public async void BeginCheckForUpdates(TimeSpan delay)
@@ -782,6 +782,20 @@ public sealed class EngineService : IDisposable
         string path = Path.Combine(AppContext.BaseDirectory, file);
         if (!File.Exists(path)) throw new InvalidOperationException(Strings.T("error.fileNotFound", ("path", path)));
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    /// <summary>「このアプリについて」のリンクを既定のブラウザで開く。開けるのはここに書いたものだけ（画面からは URL を受け取らない）。</summary>
+    public void OpenLink(string name)
+    {
+        string url = name switch
+        {
+            "site" => "https://tokage-lab.com/",
+            "repository" => SourceUrl,
+            "x" => "https://x.com/vrctokage",
+            "booth" => "https://tokageworks.booth.pm/",
+            _ => throw new InvalidOperationException(Strings.T("error.unknownLink", ("name", name))),
+        };
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
     public List<DriverDto> ListDrivers()

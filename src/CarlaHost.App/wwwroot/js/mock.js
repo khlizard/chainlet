@@ -121,10 +121,12 @@ export function createMock(emit) {
   });
 
   const commands = {
-    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/khlizard/chainlet" }, update }),
+    getState: () => ({ engine: engine(), settings: clone(settings), plugins: list(), app: { version: "0.0.0", sourceUrl: "https://github.com/tokage-works/chainlet" }, update }),
     // 本物のホストはこのあとウィンドウを閉じ、Velopack が更新して起動し直す
     applyUpdate: () => { if (!update) throw new Error("No new version is ready to install"); console.info("mock: applyUpdate", update.version); return null; },
     openDocument: () => null,
+    openLink: ({ name }) => { console.info("mock: openLink", name); return null; },
+    setMenu: () => null, // メインメニューはホストのもの。コンソールで mockMenu("audio")、mockMenu("theme", "dark") のように選ぶ
     setTheme: ({ theme }) => { settings.theme = theme; return clone(settings); },
     // 本物のホストと同じく、auto は表示言語（ここではブラウザの言語）から決める
     setLanguage: ({ language }) => {
@@ -219,6 +221,8 @@ export function createMock(emit) {
 
   // 変更を加える操作（プロジェクトに保存される内容が変わるもの）
   const MODIFYING = new Set(["addPlugin", "addPluginFromDialog", "removePlugin", "movePlugin", "setParameter", "setActive", "setVolume", "setDryWet", "setAudioRouting", "applyAudioSettings"]);
+
+  window.mockMenu = (command, value = null) => emit("menu", { command, value });
 
   return {
     async handle(msg) {

@@ -13,6 +13,9 @@ public sealed class Bridge
     private readonly EngineService _service;
     private CoreWebView2? _core;
 
+    /// <summary>画面がメニューの状態を決めた。</summary>
+    public event Action<MenuState>? MenuChanged;
+
     public Bridge(EngineService service)
     {
         _service = service;
@@ -39,6 +42,9 @@ public sealed class Bridge
         catch (ObjectDisposedException) { }
         catch (InvalidOperationException) { }
     }
+
+    /// <summary>メインメニューで選ばれた項目を画面に渡す。</summary>
+    public void SendMenu(string command, string? value) => OnEvent("menu", new { command, value });
 
     private void OnEvent(string name, object? data)
         => Post(new Dictionary<string, object?> { ["type"] = "event", ["name"] = name, ["data"] = data });
@@ -92,9 +98,13 @@ public sealed class Bridge
                     NonNegInt(a, "outputLeft"), NonNegInt(a, "outputRight"));
             case "setTheme": return _service.SetTheme(Str(a, "theme"));
             case "setLanguage": return _service.SetLanguage(Str(a, "language"));
+            case "setMenu":
+                MenuChanged?.Invoke(new MenuState(Bool(a, "canOperate"), Bool(a, "canAbout"), Str(a, "theme"), Str(a, "language")));
+                return null;
             case "setRackActive": _service.SetRackActive(Str(a, "target"), Bool(a, "active")); return null;
             case "clearXruns": _service.ClearXruns(); return null;
             case "openDocument": _service.OpenDocument(Str(a, "name")); return null;
+            case "openLink": _service.OpenLink(Str(a, "name")); return null;
             case "applyUpdate": _service.ApplyUpdate(); return null;
             case "listPluginFiles": return await _service.ListPluginFilesAsync();
             case "setPluginFolders":
