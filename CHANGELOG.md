@@ -3,6 +3,22 @@
 版ごとの変更。リリースの説明には、その版の節を使う。
 Changes in each version. The section for a version is used as its release notes.
 
+## 0.5.2
+
+### 日本語
+
+- 「プラグインを追加」の一覧でファイルのパスをドラッグすると、文字が選択される不具合を直した。ダイアログの見出しやメニューの文字も選択されないようにした（エラー文、フォルダのパス、OSC アドレスなどは今までどおり選択してコピーできる）
+- 入力欄に、ブラウザの入力候補やパスワードの保存が出ないようにした
+- タッチの横スワイプで、ブラウザの「戻る」「進む」が動かないようにした
+- 画面へのファイルのドロップを受け付けないようにした（もともと何も起きない操作）
+
+### English
+
+- Fixed text being selected when dragging a file path in the Add Plugin list. Headings and menu text in dialogs can no longer be selected either (error messages, folder paths, OSC addresses and similar text can still be selected and copied)
+- Text boxes no longer show the browser's autofill suggestions or offer to save passwords
+- Horizontal touch swipes no longer trigger the browser's Back and Forward
+- The window no longer accepts dropped files (dropping a file never did anything)
+
 ## 0.5.1
 
 ### 日本語

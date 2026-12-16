@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using CarlaHost.Core;
 using static CarlaHost.Core.BridgeArgs;
 using Microsoft.Web.WebView2.Core;

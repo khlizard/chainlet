@@ -1,5 +1,5 @@
 // ブラウザとしての動作のうち、ホスト（WebView2 の設定）では止められないマウスとドラッグの動作を止める。
-// キー（F5・Ctrl+P など）は release ではホスト側で止めている（MainWindow の AreBrowserAcceleratorKeysEnabled）。
+// キー（F5・Ctrl+P など）は release ではホスト側で止めている（WebViewGuards.cs の AreBrowserAcceleratorKeysEnabled）。
 
 const isTextField = (t) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
 

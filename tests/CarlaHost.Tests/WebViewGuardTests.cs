@@ -19,7 +19,7 @@ public class WebViewGuardTests
 
     private static string Read(params string[] parts) => File.ReadAllText(Path.Combine([Root, .. parts]));
 
-    // ---- MainWindow.xaml.cs ----------------------------------------------------------
+    // ---- WebViewGuards.cs・MainWindow.xaml.cs ----------------------------------------
 
     private static readonly string[] RequiredHostSettings =
     [
@@ -27,12 +27,18 @@ public class WebViewGuardTests
         "AreDevToolsEnabled = false",
         "IsZoomControlEnabled = false",
         "IsPinchZoomEnabled = false",
+        "IsSwipeNavigationEnabled = false",
+        "IsGeneralAutofillEnabled = false",
+        "IsPasswordAutosaveEnabled = false",
+        "AreHostObjectsAllowed = false",
         "IsStatusBarEnabled = false",
         "DownloadStarting +=",
         "NewWindowRequested +=",
         "NavigationStarting +=",
         "ContextMenuRequested +=",
         "CoreWebView2HostResourceAccessKind.DenyCors",
+        "_guards.Apply(core)",
+        "AllowExternalDrop = false",
     ];
 
     /// <summary>source に無い設定の一覧。コメント行は数えない。</summary>
@@ -43,8 +49,8 @@ public class WebViewGuardTests
     }
 
     [Fact]
-    public void MainWindow_KeepsBrowserBehaviorDisabled() =>
-        Assert.Empty(MissingHostSettings(Read("src", "CarlaHost.App", "MainWindow.xaml.cs")));
+    public void Host_KeepsBrowserBehaviorDisabled() =>
+        Assert.Empty(MissingHostSettings(Read("src", "CarlaHost.App", "WebViewGuards.cs") + "\n" + Read("src", "CarlaHost.App", "MainWindow.xaml.cs")));
 
     [Fact]
     public void MissingHostSettings_DetectsRemovedOrCommentedOut()
@@ -90,6 +96,22 @@ public class WebViewGuardTests
         Assert.Equal(["mouseup"], MissingCaptureListeners(ok.Replace("window.addEventListener(\"mouseup\", onMouse, true);", "")));
         Assert.Equal(["mousedown"], MissingCaptureListeners(ok.Replace("\"mousedown\", onMouse, true", "\"mousedown\", onMouse")));
     }
+
+    // ---- app.css・csproj -------------------------------------------------------------
+
+    // ボタンの中の文字を選べるようにすると、ドラッグして離したときにボタンが押される（パスを選ぶとプラグインが追加された）
+    [Fact]
+    public void AppCss_DoesNotAllowSelectionInsideAddButtons() =>
+        Assert.DoesNotMatch(@"\.add-item[^{}]*\{[^}]*user-select:\s*(text|all)", Read("src", "CarlaHost.App", "wwwroot", "css", "app.css"));
+
+    // dialog はブラウザの既定で user-select: text になり、body の指定が届かない
+    [Fact]
+    public void AppCss_StopsSelectionInDialogs() =>
+        Assert.Matches(@"(?m)^dialog\s*\{[^}]*user-select:\s*none", Read("src", "CarlaHost.App", "wwwroot", "css", "app.css"));
+
+    [Fact]
+    public void AppProject_DoesNotShipMockHost() =>
+        Assert.Contains("Exclude=\"wwwroot\\js\\mock.js\"", Read("src", "CarlaHost.App", "CarlaHost.App.csproj"));
 
     // ---- index.html ------------------------------------------------------------------
 

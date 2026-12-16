@@ -134,55 +134,8 @@ public partial class MainWindow : Window
         if (e.Category == UserPreferenceCategory.General && _theme == "auto") Dispatcher.BeginInvoke(ApplyTheme);
     }
 
-    // 右クリックメニューに残す項目。ブラウザ向けの項目（戻る・再読み込み・印刷・名前を付けて保存など）は出さない
-    private static readonly HashSet<string> EditMenuItems = new(StringComparer.Ordinal)
-    {
-        "undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll",
-#if DEBUG
-        "inspectElement",
-#endif
-    };
-
-    /// <summary>
-    /// WebView2 標準の右クリックメニューを、文字の編集に使う項目だけに絞る。
-    /// 入力欄でも文字の選択中でもない場所では、メニューを出さない。
-    /// </summary>
-    private void OnContextMenuRequested(object? sender, CoreWebView2ContextMenuRequestedEventArgs e)
-    {
-        var target = e.ContextMenuTarget;
-        bool editing = target.IsEditable || target.HasSelection;
-        var items = e.MenuItems;
-        for (int i = items.Count - 1; i >= 0; i--)
-        {
-            var item = items[i];
-            bool keep = item.Kind == CoreWebView2ContextMenuItemKind.Separator
-                || (EditMenuItems.Contains(item.Name) && (editing || item.Name == "inspectElement"));
-            if (!keep) items.RemoveAt(i);
-        }
-
-        // 項目を抜いたあとに残った、先頭・末尾・連続の区切り線を消す
-        for (int i = items.Count - 1; i >= 0; i--)
-        {
-            if (items[i].Kind != CoreWebView2ContextMenuItemKind.Separator) continue;
-            bool edge = i == 0 || i == items.Count - 1;
-            bool doubled = i > 0 && items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator;
-            if (edge || doubled) items.RemoveAt(i);
-        }
-
-        if (items.Count == 0) e.Handled = true; // 空のメニューは出さない
-    }
-
-    // index.html が無く、NavigateToString で案内を出しているか（そのときだけ data: への移動を通す）
-    private bool _inlinePage;
-
-    /// <summary>
-    /// 自分の画面以外へは移動させない。リンクのクリック、ファイルのドロップ（そのファイルへ移動する）、
-    /// location の書き換えなどで画面が置き換わるのを止める。
-    /// </summary>
-    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
-    {
-        if (!AppNavigation.IsAllowed(e.Uri, _inlinePage)) e.Cancel = true;
-    }
+    // WebView2 のブラウザとしての動作を止める設定
+    private readonly WebViewGuards _guards = new();
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -205,25 +158,12 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(userData);
             // ブラウザが出す文（入力欄の検証など）の言語。切り替えは次の起動から効く
             var env = await CoreWebView2Environment.CreateAsync(null, userData, new CoreWebView2EnvironmentOptions { Language = Strings.Language });
+            // ファイルのドロップは受け付けていないので、落とせる印のカーソルも出さない
+            WebView.AllowExternalDrop = false;
             await WebView.EnsureCoreWebView2Async(env);
 
             var core = WebView.CoreWebView2;
-#if DEBUG
-            core.Settings.AreDevToolsEnabled = true;
-#else
-            core.Settings.AreDevToolsEnabled = false;
-            // Ctrl+N / Ctrl+O / Ctrl+S などをブラウザに取られず、画面のショートカットに届くようにする（F5 の再読み込みなども止まる）
-            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-#endif
-            // Ctrl+ホイール・Ctrl+±・ピンチで画面を拡大させない。リンクに乗ったときの URL を左下に出さない
-            core.Settings.IsZoomControlEnabled = false;
-            core.Settings.IsPinchZoomEnabled = false;
-            core.Settings.IsStatusBarEnabled = false;
-            core.DownloadStarting += (_, a) => a.Cancel = true;
-            core.ContextMenuRequested += OnContextMenuRequested;
-            core.NavigationStarting += OnNavigationStarting;
-            // window.open や Ctrl+クリック・中クリックのリンクで、新しいウィンドウを開かせない
-            core.NewWindowRequested += (_, a) => a.Handled = true;
+            _guards.Apply(core);
             ApplyTheme();
             _bridge?.Attach(core);
 
@@ -248,7 +188,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                _inlinePage = true;
+                _guards.InlinePage = true;
                 // 色は tokens.css の --bg / --fg に合わせ、起動時の背景色から跳ねないようにする
                 string colors = IsDark ? "background:#12161b;color:#e6edf3" : "background:#f3f3f3;color:#1b1b1b";
                 core.NavigateToString("<html><body style=\"font-family:'Segoe UI','Yu Gothic UI',sans-serif;" + colors + ";padding:2em\">"

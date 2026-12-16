@@ -15,7 +15,11 @@ body {
   cursor: default;
 }
 
-.selectable, .add-item-path, .folder-list .path { user-select: text; cursor: auto; }
+/* ダイアログはブラウザの既定で user-select: text に戻るので、ここでも止める */
+dialog { user-select: none; }
+
+/* ボタンの中の文字は許可しない（ドラッグして離すとボタンを押したことになる） */
+.selectable, .folder-list .path { user-select: text; cursor: auto; }
 
 [hidden] { display: none !important; }
 

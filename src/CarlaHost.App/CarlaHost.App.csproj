@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- インストーラーとウィンドウに出る版数。上げてから scripts/pack.ps1 を実行する -->
-    <Version>0.5.1</Version>
+    <Version>0.5.2</Version>
     <Authors>とかげ (khlizard)</Authors>
     <Copyright>Copyright (C) 2026 とかげ (khlizard)</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -27,9 +27,9 @@
     <ProjectReference Include="..\CarlaHost.Core\CarlaHost.Core.csproj" />
   </ItemGroup>
 
-  <!-- Web UI（WebView2 が https://carlahost.example/ として配信する） -->
+  <!-- Web UI（WebView2 が https://carlahost.example/ として配信する）。仮のホスト（mock.js）はブラウザだけで試すときのものなので、アプリには入れない -->
   <ItemGroup>
-    <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot\**" Exclude="wwwroot\js\mock.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- ライセンス文書。インストーラーに入り、メニューの「このアプリについて」から開く -->
